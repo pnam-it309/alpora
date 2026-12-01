@@ -95,20 +95,19 @@ def toggle_floating_smart() -> bool:
     if not active:
         # Default fallback toggle
         _run_hyprctl(["dispatch", "togglefloating"])
-        return True
-
-    addr = active.get("address", "")
-    is_floating = active.get("floating", False)
-
-    if not is_floating:
-        if active.get("fullscreen"):
-            _run_hyprctl(["dispatch", "fullscreen", "0"])
-        # Switch to floating and apply comfortable default dimensions
-        _run_hyprctl(["dispatch", "togglefloating", f"address:{addr}"])
-        _run_hyprctl(["dispatch", "resizewindowpixel", f"exact 1080 700,address:{addr}"])
-        _run_hyprctl(["dispatch", "centerwindow"])
     else:
-        # Switch back to tiled
-        _run_hyprctl(["dispatch", "togglefloating", f"address:{addr}"])
+        addr = active.get("address", "")
+        is_floating = active.get("floating", False)
+
+        if not is_floating:
+            if active.get("fullscreen"):
+                _run_hyprctl(["dispatch", "fullscreen", "0"])
+            # Switch to floating and apply comfortable default dimensions
+            _run_hyprctl(["dispatch", "togglefloating", f"address:{addr}"])
+            _run_hyprctl(["dispatch", "resizewindowpixel", f"exact 1080 700,address:{addr}"])
+            _run_hyprctl(["dispatch", "centerwindow"])
+        else:
+            # Switch back to tiled
+            _run_hyprctl(["dispatch", "togglefloating", f"address:{addr}"])
 
     return True

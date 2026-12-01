@@ -75,12 +75,18 @@ class WidgetManager:
         if not entry or not isinstance(entry, str):
             raise WidgetValidationError("Widget entry must be a non-empty string")
 
+        entry_rel = Path(entry)
+        if (
+            entry_rel.is_absolute()
+            or not entry_rel.parts
+            or any(part in ("", ".", "..") or not WIDGET_ID_PATTERN.match(part) for part in entry_rel.parts)
+        ):
+            raise WidgetValidationError("Widget entry points outside the widget directory")
+
         if widget_dir is not None:
-            entry_file = (Path(widget_dir) / entry).resolve()
-            try:
-                # Ensure entry file doesn't escape widget_dir
-                entry_file.relative_to(Path(widget_dir).resolve())
-            except ValueError:
+            base_dir = Path(widget_dir).resolve()
+            entry_file = base_dir.joinpath(*entry_rel.parts).resolve()
+            if not entry_file.is_relative_to(base_dir):
                 raise WidgetValidationError("Widget entry points outside the widget directory")
             if not entry_file.is_file():
                 raise WidgetValidationError(f"Entry file '{entry}' does not exist in widget directory")

@@ -251,14 +251,23 @@ class PolyShellDaemon:
 
         # Arcade high-scores
         try:
-            from ..services.arcade_service import get_scores, record_score
+            from ..services.arcade_service import get_arcade_data, record_score
+            from .state import Paths
 
-            def _handle_arcade_record(p: Dict[str, Any]) -> Any:
-                res = record_score(str(p.get("game", "")), int(p.get("score", 0)))
-                self.ipc_server.broadcast(ShellEventEnvelope(domain="arcade", event="arcade.updated", data=res if isinstance(res, dict) else {}))
+            def _handle_arcade_record(p: Dict[str, Any]) -> Dict[str, Any]:
+                game = str(p.get("game", ""))
+                is_new, high_score = record_score(Paths.current(), game, int(p.get("score", 0)))
+                res: Dict[str, Any] = {
+                    "game": game,
+                    "is_new_high_score": is_new,
+                    "high_score": high_score,
+                }
+                self.ipc_server.broadcast(
+                    ShellEventEnvelope(domain="arcade", event="arcade.updated", data=res)
+                )
                 return res
 
-            self.ipc_server.register_handler("arcade.scores", lambda _p: get_scores())
+            self.ipc_server.register_handler("arcade.scores", lambda _p: get_arcade_data(Paths.current()))
             self.ipc_server.register_handler("arcade.record", _handle_arcade_record)
         except ImportError:
             pass

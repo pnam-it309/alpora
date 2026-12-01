@@ -42,10 +42,9 @@ class BluetoothService:
         proc = SafeRunner.run(["bluetoothctl", "--timeout", "3", "devices"], timeout=3.0)
         devices: List[Dict[str, Any]] = []
         for line in proc.stdout.splitlines():
-            line = line.strip()
-            match = re.match(r"^Device\s+([0-9A-Fa-f:]+)\s+(.+)$", line)
-            if match:
-                mac, name = match.group(1), match.group(2)
+            parts = line.strip().split(None, 2)
+            if len(parts) == 3 and parts[0] == "Device" and all(c in "0123456789abcdefABCDEF:" for c in parts[1]):
+                mac, name = parts[1], parts[2]
                 devices.append({
                     "mac": mac,
                     "name": name,

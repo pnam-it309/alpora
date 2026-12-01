@@ -58,8 +58,10 @@ def handle_watchdog(paths: Paths, args: argparse.Namespace) -> int:
     if env_sock:
         socket_path = Path(env_sock)
     else:
-        runtime_dir = paths.runtime if hasattr(paths, "runtime") and paths.runtime else (
-            Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "poly-shell"
+        runtime_dir = (
+            paths.runtime
+            if hasattr(paths, "runtime") and paths.runtime
+            else Paths.current().runtime
         )
         socket_path = runtime_dir / "ipc.sock"
 

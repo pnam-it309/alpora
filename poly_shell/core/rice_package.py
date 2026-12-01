@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import tarfile
+import tempfile
 import time
 from typing import Any, Dict
 
@@ -27,8 +28,11 @@ def export_rice(
         out = out.with_suffix(".alpora-rice")
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    temp_dir = paths.runtime / f"rice-export-{int(time.time() * 1000)}" if hasattr(paths, "runtime") and paths.runtime else Path("/tmp") / f"rice-export-{int(time.time())}"
-    temp_dir.mkdir(parents=True, exist_ok=True)
+    if hasattr(paths, "runtime") and paths.runtime:
+        paths.runtime.mkdir(parents=True, exist_ok=True)
+        temp_dir = Path(tempfile.mkdtemp(prefix="rice-export-", dir=paths.runtime))
+    else:
+        temp_dir = Path(tempfile.mkdtemp(prefix="rice-export-"))
 
     try:
         manifest: Dict[str, Any] = {

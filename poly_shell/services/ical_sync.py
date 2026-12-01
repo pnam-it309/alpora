@@ -61,10 +61,10 @@ def parse_ics_trigger(trigger: str) -> int:
         return 0
     if "-P1D" in clean or "P1D" in clean:
         return 1440
-    m_hours = re.search(r"(\d+)H", clean)
+    m_hours = re.search(r"(\d{1,6})H", clean)
     if m_hours:
         return int(m_hours.group(1)) * 60
-    m_mins = re.search(r"(\d+)M", clean)
+    m_mins = re.search(r"(\d{1,6})M", clean)
     if m_mins:
         mins = int(m_mins.group(1))
         # Snap to nearest valid ALPORA reminder
