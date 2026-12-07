@@ -3,8 +3,6 @@ import QtQuick
 import ".."
 import "../theme" as PolyTheme
 import QtQuick.Controls
-import QtQuick.Shapes
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland

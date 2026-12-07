@@ -1,4 +1,5 @@
 """Wallpaper management helpers (swaybg static & awww/swww animated transitions)."""
+
 from __future__ import annotations
 
 import math
@@ -162,8 +163,7 @@ def apply_wallpaper(
         active = desktop_mod.command(["systemctl", "--user", "is-active", "--quiet", unit], check=False)
         if active.returncode:
             raise ConfigError(
-                "Failed to start wallpaper; previous background preserved. "
-                "Details: journalctl --user -u " + unit
+                "Failed to start wallpaper; previous background preserved. Details: journalctl --user -u " + unit
             )
         desktop_mod.atomic_json(preference, {"image": str(resolved)})
     except Exception:

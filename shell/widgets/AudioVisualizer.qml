@@ -1,9 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
-pragma ComponentBehavior: Bound
-import QtQuick.Layouts
-import Quickshell
 
 Item {
     id: root
@@ -14,7 +11,7 @@ Item {
     property real barRadius: 2
     property color activeColor: Session.accent
     property color inactiveColor: Glass.tint(Session.surface, 0.4)
-    property bool active: MusicState.playing
+    property bool active: !!(MusicState.player && MusicState.player.isPlaying)
     property real maxBarHeight: height
 
     implicitWidth: barsCount * barWidth + (barsCount - 1) * barSpacing

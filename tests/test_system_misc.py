@@ -1,4 +1,5 @@
 """Unit tests for poly_shell.system.programs and poly_shell.system.installer_ui."""
+
 from __future__ import annotations
 
 import io
@@ -24,9 +25,13 @@ class SystemMiscTests(unittest.TestCase):
             validate_transition({"x": 1.5, "y": 0.5})
         tui = UpdateCenterTUI(theme_label="Alpine", color=False, inner_width=60)
         self.assertIn("60%", tui.progress_bar(60, width=10))
+
     def test_programs_inventory_structure_and_availability(self):
         self.assertGreaterEqual(len(PROGRAMS), 10)
-        with patch("shutil.which", side_effect=lambda cmd: f"/usr/bin/{cmd}" if cmd in ("quickshell", "hyprctl", "python3") else None):
+        with patch(
+            "shutil.which",
+            side_effect=lambda cmd: f"/usr/bin/{cmd}" if cmd in ("quickshell", "hyprctl", "python3") else None,
+        ):
             items = inventory()
 
         names = {item["name"]: item for item in items}
@@ -63,6 +68,29 @@ class SystemMiscTests(unittest.TestCase):
             self.assertIn("checking deps", logged)
             self.assertIn("Done ·", logged)
             self.assertIn("Stopped ·", logged)
+
+    def test_qml_pragma_ordering_and_quicksettings_contract(self):
+        root = Path(__file__).resolve().parents[1]
+        for qml in (root / "shell").rglob("*.qml"):
+            lines = qml.read_text(encoding="utf-8").splitlines()
+            seen_import = False
+            pragma_count = 0
+            for idx, line in enumerate(lines, start=1):
+                stripped = line.strip()
+                if stripped.startswith("import "):
+                    seen_import = True
+                elif stripped.startswith("pragma "):
+                    pragma_count += 1
+                    self.assertFalse(seen_import, f"{qml}:{idx} has pragma after import")
+            self.assertLessEqual(pragma_count, 1, f"{qml} has duplicate pragma declarations")
+
+        qs_text = (root / "shell/panels/QuickSettings.qml").read_text(encoding="utf-8")
+        self.assertIn("readonly property alias pageMotion: pageMotion", qs_text)
+        self.assertIn("readonly property var passwordInput: subpages.passwordInput", qs_text)
+
+        ra_text = (root / "shell/widgets/DesktopRunningApps.qml").read_text(encoding="utf-8")
+        self.assertIn("!root.terminatorRunning", ra_text)
+        self.assertNotIn("!terminator.running", ra_text)
 
 
 if __name__ == "__main__":

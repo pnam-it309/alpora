@@ -1,4 +1,5 @@
 """Direct unit tests for CLI command handlers in poly_shell/commands/*_cmd.py."""
+
 from __future__ import annotations
 
 import io
@@ -92,8 +93,13 @@ class CommandHandlerTests(unittest.TestCase):
             handle_dotfiles(self.paths, SimpleNamespace(action="unknown"))
 
         out = io.StringIO()
-        with patch("poly_shell.system.windows_fs.normalize_windows_path", return_value="/mnt/c/foo"), redirect_stdout(out):
-            self.assertEqual(handle_windows_drives(self.paths, SimpleNamespace(action="normalize-path", target=r"C:\foo")), 0)
+        with (
+            patch("poly_shell.system.windows_fs.normalize_windows_path", return_value="/mnt/c/foo"),
+            redirect_stdout(out),
+        ):
+            self.assertEqual(
+                handle_windows_drives(self.paths, SimpleNamespace(action="normalize-path", target=r"C:\foo")), 0
+            )
         self.assertEqual(out.getvalue().strip(), "/mnt/c/foo")
 
         with patch("poly_shell.commands.desktop_cmd.SafeRunner.run") as runner:
@@ -116,16 +122,28 @@ class CommandHandlerTests(unittest.TestCase):
 
     def test_doctor_and_preflight_cmds(self):
         out = io.StringIO()
-        with patch("poly_shell.commands.doctor_cmd.collect_diagnostic_bundle", return_value=Path("/tmp/b.tar.gz")), redirect_stdout(out):
+        with (
+            patch("poly_shell.commands.doctor_cmd.collect_diagnostic_bundle", return_value=Path("/tmp/b.tar.gz")),
+            redirect_stdout(out),
+        ):
             self.assertEqual(handle_doctor(self.paths, SimpleNamespace(bundle=True, output=None)), 0)
         self.assertIn("/tmp/b.tar.gz", out.getvalue())
 
         out = io.StringIO()
-        with patch("poly_shell.system.programs.inventory", return_value=[{"name": "Python", "required": True, "available": False}]), redirect_stdout(out):
+        with (
+            patch(
+                "poly_shell.system.programs.inventory",
+                return_value=[{"name": "Python", "required": True, "available": False}],
+            ),
+            redirect_stdout(out),
+        ):
             self.assertEqual(handle_doctor(self.paths, SimpleNamespace(bundle=False)), 1)
 
         out = io.StringIO()
-        with patch("poly_shell.commands.doctor_cmd.run_preflight", return_value={"ready": True, "checks": []}), redirect_stdout(out):
+        with (
+            patch("poly_shell.commands.doctor_cmd.run_preflight", return_value={"ready": True, "checks": []}),
+            redirect_stdout(out),
+        ):
             self.assertEqual(handle_preflight(self.paths, SimpleNamespace(json=True)), 0)
         self.assertTrue(json.loads(out.getvalue())["ready"])
 
@@ -158,8 +176,19 @@ class CommandHandlerTests(unittest.TestCase):
         )
         svc = MagicMock()
         svc.get_overview.return_value = fake_state
-        svc.drop_caches.return_value = {"dropped_caches": True, "compacted_memory": True, "available_before_mb": 1000, "available_after_mb": 1200, "reclaimed_mb": 200}
-        svc.eco_optimize_workspaces.return_value = {"success": True, "active_workspace": 1, "throttled_count": 1, "throttled_apps": ["steam"]}
+        svc.drop_caches.return_value = {
+            "dropped_caches": True,
+            "compacted_memory": True,
+            "available_before_mb": 1000,
+            "available_after_mb": 1200,
+            "reclaimed_mb": 200,
+        }
+        svc.eco_optimize_workspaces.return_value = {
+            "success": True,
+            "active_workspace": 1,
+            "throttled_count": 1,
+            "throttled_apps": ["steam"],
+        }
         svc.get_zram_config.return_value = "[zram0]\n"
         svc.get_performance_sysctl.return_value = "vm.swappiness=10\n"
 
@@ -175,7 +204,10 @@ class CommandHandlerTests(unittest.TestCase):
 
     def test_organizer_and_shortcuts_cmds(self):
         out = io.StringIO()
-        with patch("poly_shell.commands.organizer_cmd.organizer", return_value={"ok": True}) as org, redirect_stdout(out):
+        with (
+            patch("poly_shell.commands.organizer_cmd.organizer", return_value={"ok": True}) as org,
+            redirect_stdout(out),
+        ):
             self.assertEqual(handle_organizer(self.paths, SimpleNamespace(action="import", payload="/tmp/cal.ics")), 0)
         org.assert_called_once_with(self.paths, "import", {"file": "/tmp/cal.ics"})
 
@@ -183,13 +215,18 @@ class CommandHandlerTests(unittest.TestCase):
             handle_organizer(self.paths, SimpleNamespace(action="list", payload="{bad"))
 
         out = io.StringIO()
-        with patch("poly_shell.commands.shortcuts_cmd.shortcuts_control", return_value={"items": []}), redirect_stdout(out):
+        with (
+            patch("poly_shell.commands.shortcuts_cmd.shortcuts_control", return_value={"items": []}),
+            redirect_stdout(out),
+        ):
             self.assertEqual(handle_shortcuts(self.paths, SimpleNamespace(action="list", payload="{}")), 0)
         with self.assertRaises(ConfigError):
             handle_shortcuts(self.paths, SimpleNamespace(action="list", payload="not-json"))
 
     def test_screen_cmd_mapping(self):
-        with patch("poly_shell.commands.screen_cmd.SafeRunner.run", return_value=SimpleNamespace(returncode=0)) as runner:
+        with patch(
+            "poly_shell.commands.screen_cmd.SafeRunner.run", return_value=SimpleNamespace(returncode=0)
+        ) as runner:
             rc = handle_screen(SimpleNamespace(action="record", with_audio=True))
         self.assertEqual(rc, 0)
         cmd = runner.call_args[0][0]
@@ -212,22 +249,44 @@ class CommandHandlerTests(unittest.TestCase):
         with patch("poly_shell.task_manager", fake_tm):
             out = io.StringIO()
             with redirect_stdout(out):
-                self.assertEqual(handle_tasks(self.paths, SimpleNamespace(kill=None, service=None, startup_toggle=None, tab="processes")), 0)
+                self.assertEqual(
+                    handle_tasks(
+                        self.paths, SimpleNamespace(kill=None, service=None, startup_toggle=None, tab="processes")
+                    ),
+                    0,
+                )
             self.assertEqual(json.loads(out.getvalue()), [{"pid": 1}])
 
             out = io.StringIO()
             with redirect_stdout(out):
-                self.assertEqual(handle_tasks(self.paths, SimpleNamespace(kill=42, sig=9, service=None, startup_toggle=None, tab="processes")), 0)
+                self.assertEqual(
+                    handle_tasks(
+                        self.paths, SimpleNamespace(kill=42, sig=9, service=None, startup_toggle=None, tab="processes")
+                    ),
+                    0,
+                )
             fake_tm.kill_process.assert_called_once_with(42, sig=9)
 
             out = io.StringIO()
             with redirect_stdout(out):
-                self.assertEqual(handle_tasks(self.paths, SimpleNamespace(kill=None, service=("foo", "restart"), startup_toggle=None, tab="processes")), 0)
+                self.assertEqual(
+                    handle_tasks(
+                        self.paths,
+                        SimpleNamespace(kill=None, service=("foo", "restart"), startup_toggle=None, tab="processes"),
+                    ),
+                    0,
+                )
             fake_tm.control_service.assert_called_once_with("foo", "restart")
 
             out = io.StringIO()
             with redirect_stdout(out):
-                self.assertEqual(handle_tasks(self.paths, SimpleNamespace(kill=None, service=None, startup_toggle=("app", "on"), tab="processes")), 0)
+                self.assertEqual(
+                    handle_tasks(
+                        self.paths,
+                        SimpleNamespace(kill=None, service=None, startup_toggle=("app", "on"), tab="processes"),
+                    ),
+                    0,
+                )
             fake_tm.toggle_startup_item.assert_called_once_with("app", True)
 
     def test_theme_and_wellbeing_cmds(self):
@@ -262,7 +321,11 @@ class CommandHandlerTests(unittest.TestCase):
             sched.assert_called_once_with(self.paths)
 
         mock_tracker = MagicMock()
-        mock_tracker.get_summary.return_value = {"date": "2026-12-07", "total_minutes": 95, "apps": [{"name": "firefox", "minutes": 60.0}]}
+        mock_tracker.get_summary.return_value = {
+            "date": "2026-12-07",
+            "total_minutes": 95,
+            "apps": [{"name": "firefox", "minutes": 60.0}],
+        }
         with patch("poly_shell.commands.wellbeing_cmd.WellbeingTracker", return_value=mock_tracker):
             out_json = io.StringIO()
             with redirect_stdout(out_json):

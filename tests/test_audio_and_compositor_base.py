@@ -1,4 +1,5 @@
 """Unit tests for AudioService and BaseCompositorAdapter."""
+
 from __future__ import annotations
 
 import unittest

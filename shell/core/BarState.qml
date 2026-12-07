@@ -172,7 +172,8 @@ Singleton {
         if (!fcitxReader.running) fcitxReader.running = true;
     }
     property bool fcitxAvailable: true
-    readonly property var fcitxTrayItem: trayItems.find(item => item && /fcitx/i.test(String(item.id || item.title || ""))) || null
+    readonly property var fcitxTrayItem: (trayModel && trayModel.values ? trayModel.values : []).find(item => item && /fcitx/i.test(String(item.id || item.title || ""))) || null
+    onFcitxTrayItemChanged: if (fcitxTrayItem) layoutDebounce.restart()
     property int keyboardCodeCount: 1
     function nextLayout(): void {
         if (!layoutWriter.running) {
@@ -258,6 +259,9 @@ Singleton {
                 if (data.includes("owned by")) {
                     root.fcitxAvailable = true;
                     layoutDebounce.restart();
+                } else if (data.includes("does not have an owner")) {
+                    root.fcitxAvailable = false;
+                    layoutDebounce.restart();
                 } else if (data.includes("InputMethodGroupsChanged") || data.includes("PropertiesChanged")) {
                     layoutDebounce.restart();
                 }
@@ -269,6 +273,8 @@ Singleton {
         ignoreUnknownSignals: true
         function onIconChanged(): void { layoutDebounce.restart(); }
         function onTooltipTitleChanged(): void { layoutDebounce.restart(); }
+        function onTooltipDescriptionChanged(): void { layoutDebounce.restart(); }
+        function onStatusChanged(): void { layoutDebounce.restart(); }
     }
     Process {
         id: layoutWriter

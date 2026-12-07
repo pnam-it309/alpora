@@ -1,4 +1,5 @@
 """TrueColor TUI renderer and terminal I/O helpers for ALPORA OS Update Center."""
+
 from __future__ import annotations
 
 import os

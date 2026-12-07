@@ -1,4 +1,5 @@
 """CLI command handler and TrueColor TUI Update Center for ALPORA OS."""
+
 from __future__ import annotations
 
 import argparse

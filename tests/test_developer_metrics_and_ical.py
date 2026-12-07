@@ -1,4 +1,5 @@
 """Unit tests for developer_metrics and ical_sync services."""
+
 from __future__ import annotations
 
 import subprocess

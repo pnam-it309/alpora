@@ -403,7 +403,7 @@ DesktopWidgetCard {
                                 Button {
                                     text: root.appActionLabel(appRow.modelData)
                                     enabled: !!root.processForApp(appRow.modelData) && root.processForApp(appRow.modelData).canSignal
-                                        && !terminator.running && root.pendingProcessKey !== root.processKey(root.processForApp(appRow.modelData))
+                                        && !root.terminatorRunning && root.pendingProcessKey !== root.processKey(root.processForApp(appRow.modelData))
                                     visible: !!root.processForApp(appRow.modelData)
                                     onClicked: {
                                         const proc = root.processForApp(appRow.modelData);

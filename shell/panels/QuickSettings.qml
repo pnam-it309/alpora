@@ -111,6 +111,7 @@ PanelWindow {
         function onFrameSwapped(): void { if (qsPopup.opened) qsPopup.grabReady = true; }
     }
     property string page: "main"
+    readonly property alias pageMotion: pageMotion
     PageMotion { id: pageMotion; page: qsPopup.page; enabled: qsPopup.opened && qsPopup.grabReady }
     property string powerAction: ""
     property var selectedNetwork: null
