@@ -109,6 +109,15 @@ ColumnLayout {
 
     function applyAndPersist(): void {
         AudioFeedback.playTock();
+        if (IpcClient.socketConnected) {
+            IpcClient.request("monitor.apply", { monitors: activeLayout }, (res, err) => {
+                if (!err && res && res.success) {
+                    root.saveSuccess = true;
+                    saveTimer.restart();
+                }
+            });
+            return;
+        }
         const payload = JSON.stringify(activeLayout);
         Quickshell.execDetached([Session.controller, "monitor", "apply", payload]);
         root.saveSuccess = true;

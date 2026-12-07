@@ -7,6 +7,8 @@ import Quickshell.Io
 Singleton {
     id: root
     property var data: ({events: [], tasks: [], note: "", timer: {duration: 1500, remaining: 1500, endsAt: 0}})
+    property var caldavStatus: ({configured: false, url: "", username: ""})
+    property var wellbeingSummary: ({date: "", total_seconds: 0, total_minutes: 0, apps: []})
     property string error: ""
     property bool loaded: false
     property var queue: []
@@ -19,6 +21,36 @@ Singleton {
     property var fired: ({})
     signal saved(string action)
     signal reminder(var event)
+
+    function refreshCaldavStatus(): void {
+        if (!IpcClient.socketConnected) return;
+        IpcClient.request("caldav.status", {}, (res, err) => {
+            if (!err && res && typeof res === "object") {
+                root.caldavStatus = res;
+            }
+        });
+    }
+
+    function saveCaldavConfig(url: string, username: string, password: string): void {
+        IpcClient.request("caldav.save", { url: url, username: username, password: password }, (res, err) => {
+            if (err || !res || !res.success) {
+                root.error = err || I18n.tr("day.error_read");
+            } else {
+                root.error = "";
+                root.caldavStatus = { configured: true, url: res.url || url, username: res.username || username };
+                root.saved("caldav-save");
+            }
+        });
+    }
+
+    function refreshWellbeing(): void {
+        if (!IpcClient.socketConnected) return;
+        IpcClient.request("wellbeing.summary", {}, (res, err) => {
+            if (!err && res && typeof res === "object") {
+                root.wellbeingSummary = res;
+            }
+        });
+    }
     // Local, offline reminders: notify once when an event enters its lead window.
     function checkReminders(): void {
         const stamp = Date.now();

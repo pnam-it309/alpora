@@ -328,6 +328,7 @@ ColumnLayout {
                 }
             }
             ThemeSlideshowCard { Layout.fillWidth: true }
+            SettingsRiceCard { Layout.fillWidth: true }
         }
         SettingsCard {
             Layout.preferredWidth: 332; Layout.fillHeight: true; padding: 14

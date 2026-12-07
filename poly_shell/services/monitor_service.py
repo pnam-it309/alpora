@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any
 
+from ..adapters import GenericWlrootsAdapter, HyprlandAdapter, get_compositor_adapter
 from ..adapters.base import SafeRunner
-from ..core.state import ROOT, ConfigError, Paths
+from ..core.state import ROOT, ConfigError, Paths, atomic_json
 
 logger = logging.getLogger(__name__)
 
@@ -73,31 +75,36 @@ class MonitorService:
         self.paths = paths or Paths.current()
 
     def apply_and_persist(self, monitors: list[dict[str, Any]]) -> dict[str, Any]:
-        """Apply monitor layout dynamically via hyprctl and persist to config files."""
+        """Apply monitor layout dynamically via active compositor and persist to config files."""
         if not isinstance(monitors, list) or not monitors:
             raise ConfigError("Monitors list cannot be empty")
 
         validated = [validate_monitor_spec(m) for m in monitors]
         commands_run: list[str] = []
+        adapter = get_compositor_adapter()
 
-        # 1. Apply to running Hyprland compositor
-        for m in validated:
-            if m["disabled"]:
-                arg = f"{m['name']},disable"
-            else:
-                arg = f"{m['name']},{m['width']}x{m['height']}@{m['refresh_rate']},{m['x']}x{m['y']},{m['scale']}"
-            cmd = ["hyprctl", "keyword", "monitor", arg]
-            SafeRunner.run(cmd, timeout=3.0)
-            commands_run.append(f"hyprctl keyword monitor {arg}")
+        if adapter is HyprlandAdapter:
+            # 1. Apply to running Hyprland compositor
+            for m in validated:
+                if m["disabled"]:
+                    arg = f"{m['name']},disable"
+                else:
+                    arg = f"{m['name']},{m['width']}x{m['height']}@{m['refresh_rate']},{m['x']}x{m['y']},{m['scale']}"
+                cmd = ["hyprctl", "keyword", "monitor", arg]
+                SafeRunner.run(cmd, timeout=3.0)
+                commands_run.append(f"hyprctl keyword monitor {arg}")
 
-        # 1b. Apply workspace affinity if multiple active monitors exist
-        active_monitors = [m for m in validated if not m["disabled"]]
-        if len(active_monitors) >= 2:
-            ws_commands = self.apply_workspace_rules(active_monitors)
-            commands_run.extend(ws_commands)
+            # 1b. Apply workspace affinity if multiple active monitors exist
+            active_monitors = [m for m in validated if not m["disabled"]]
+            if len(active_monitors) >= 2:
+                ws_commands = self.apply_workspace_rules(active_monitors)
+                commands_run.extend(ws_commands)
 
-        # 2. Persist to files
-        persisted_files = self.persist_configs(validated)
+            # 2. Persist to Hyprland files
+            persisted_files = self.persist_configs(validated)
+        else:
+            commands_run = GenericWlrootsAdapter.apply_monitor_layout(validated)
+            persisted_files = self._persist_wlroots_configs(validated)
 
         return {
             "success": True,
@@ -106,6 +113,37 @@ class MonitorService:
             "persisted_files": persisted_files,
             "message": f"Successfully applied and persisted {len(validated)} display(s).",
         }
+
+    def _persist_wlroots_configs(self, monitors: list[dict[str, Any]]) -> list[str]:
+        """Persist monitor layout for non-Hyprland wlroots sessions (Sway/Niri)."""
+        persisted: list[str] = []
+        state_out = self.paths.state / "monitors.json"
+        try:
+            self.paths.state.mkdir(parents=True, exist_ok=True)
+            atomic_json(state_out, {"monitors": monitors})
+            persisted.append(str(state_out))
+        except OSError as exc:
+            logger.warning("Failed to write %s: %s", state_out, exc)
+
+        if os.environ.get("SWAYSOCK") or "sway" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
+            sway_dir = self.paths.config.parent / "sway" / "config.d"
+            sway_out = sway_dir / "99-alpora-outputs.conf"
+            try:
+                sway_dir.mkdir(parents=True, exist_ok=True)
+                lines = ["# ALPORA Monitor Configuration (Auto-generated)\n"]
+                for m in monitors:
+                    if m["disabled"]:
+                        lines.append(f"output {m['name']} disable\n")
+                    else:
+                        lines.append(
+                            f"output {m['name']} mode {m['width']}x{m['height']}@{m['refresh_rate']}Hz "
+                            f"pos {m['x']} {m['y']} scale {m['scale']}\n"
+                        )
+                sway_out.write_text("".join(lines), encoding="utf-8")
+                persisted.append(str(sway_out))
+            except OSError as exc:
+                logger.warning("Failed to write %s: %s", sway_out, exc)
+        return persisted
 
     def apply_workspace_rules(self, active_monitors: list[dict[str, Any]]) -> list[str]:
         """Apply workspace to monitor bindings for multi-monitor setups."""

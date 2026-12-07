@@ -16,6 +16,25 @@ ScrollView {
 
     function runCommand(args: var): void {
         if (runner.running) return;
+        if (IpcClient.socketConnected) {
+            const rpcMap = {
+                "security:audit": ["security.audit", {}],
+                "security:status": ["security.audit", {}],
+                "privacy:status": ["privacy.audit", {}],
+                "phone:list": ["phone.devices", {}],
+                "game:status": ["gamemode.state", {}],
+                "dev:list": ["dev.status", {}]
+            };
+            const key = args.slice(0, 2).join(":");
+            if (rpcMap[key]) {
+                root.busy = true;
+                IpcClient.request(rpcMap[key][0], rpcMap[key][1], (res, err) => {
+                    root.busy = false;
+                    root.outputReport = err || JSON.stringify(res, null, 2);
+                });
+                return;
+            }
+        }
         root.busy = true;
         runner.command = [Session.controller].concat(args);
         runner.running = true;
@@ -161,6 +180,29 @@ ScrollView {
                     onClicked: Desktop.request("phone", "clip")
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                TextField {
+                    id: sendFileField
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("settings.phone_send_placeholder")
+                    color: Session.foreground
+                    background: Rectangle { radius: 8; color: Session.surface; border.width: 1; border.color: sendFileField.activeFocus ? Session.accent : Glass.tint(Session.foreground, 0.2) }
+                }
+                AppearanceButton {
+                    text: I18n.tr("settings.phone_send_btn")
+                    symbol: "share"
+                    enabled: !root.busy && sendFileField.text.trim().length > 0
+                    onClicked: {
+                        root.busy = true;
+                        IpcClient.request("phone.send_file", { file_path: sendFileField.text.trim() }, (res, err) => {
+                            root.busy = false;
+                            root.outputReport = err || JSON.stringify(res, null, 2);
+                        });
+                    }
+                }
+            }
         }
 
         // 3. Game Mode, Windows .EXE Runner & Developer CLI Hub
@@ -226,6 +268,11 @@ ScrollView {
                     onClicked: root.runCommand(["dotfiles", "status"])
                 }
             }
+        }
+
+        SettingsPrivacyDevCard {
+            Layout.fillWidth: true
+            onReportGenerated: reportText => { root.outputReport = reportText; }
         }
 
         // Live Output Card

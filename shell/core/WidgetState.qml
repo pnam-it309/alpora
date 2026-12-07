@@ -8,6 +8,8 @@ Singleton {
     id: root
     property var values: ({animations: true, screen: "", clock: {enabled: true, x: 0, y: 0},
         weather: {enabled: true, x: 100, y: 0}, music: {enabled: true, x: 100, y: 238},
+        developer: {enabled: true, x: 0, y: 220}, apps: {enabled: true, x: 50, y: 430},
+        day: {enabled: false, x: 0, y: 440}, notifications: {enabled: false, x: 100, y: 440},
         location: {name: "Almaty", latitude: 43.25, longitude: 76.95}})
     property var base: ({})
     property var draft: ({})
@@ -26,6 +28,7 @@ Singleton {
     function edit(kind: string, key: string, value: var): void {
         if (busy) return;
         const next = clone(draft);
+        if (!next[kind]) next[kind] = {enabled: false, x: 50, y: 50};
         next[kind][key] = value; draft = next; error = ""; message = "";
     }
     function setScreen(name: string): void {
@@ -39,6 +42,7 @@ Singleton {
     function move(kind: string, position: var): void {
         if (busy) return;
         const next = clone(draft);
+        if (!next[kind]) next[kind] = {enabled: false, x: 50, y: 50};
         next[kind].x = position.x; next[kind].y = position.y;
         draft = next; message = "";
     }

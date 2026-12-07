@@ -23,12 +23,16 @@ ColumnLayout {
     Text { visible: !!BarState.notificationError; Layout.fillWidth: true; text: BarState.notificationError; color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap }
     ScrollView {
         id: scroll
-        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        visible: panel.expansion <= 0.2 || BarState.notifications.length > 0
+        Layout.fillWidth: true
+        Layout.fillHeight: panel.expansion <= 0.2
+        Layout.preferredHeight: panel.expansion > 0.2 ? Math.min(200, BarState.notifications.length * 76) : -1
+        Layout.minimumHeight: 0
         contentWidth: availableWidth; clip: true
         Column {
             width: scroll.availableWidth; spacing: 0
             Repeater {
-                model: panel.entries
+                model: panel.expansion > 0.2 ? BarState.notifications.map(item => ({item: item, archived: false})) : panel.entries
                 Item {
                     id: row
                     required property var modelData
@@ -51,12 +55,18 @@ ColumnLayout {
                 }
             }
             Column {
-                visible: panel.entries.length === 0
+                visible: panel.expansion <= 0.2 && panel.entries.length === 0
                 width: parent.width; topPadding: 16 + 16 * panel.expansion; spacing: 10
                 Icon { anchors.horizontalCenter: parent.horizontalCenter; name: "bell"; width: 24; height: 24 }
                 Text { width: parent.width; text: I18n.tr("notification.all_quiet"); color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter }
             }
         }
+    }
+    NotificationCenter {
+        visible: panel.expansion > 0.2
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
     }
     Item {
         Layout.fillWidth: true; Layout.minimumHeight: 0; Layout.preferredHeight: 40 * (1 - panel.expansion)

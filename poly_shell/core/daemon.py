@@ -7,12 +7,13 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..adapters.hyprland import HyprlandAdapter
+from ..adapters import GenericWlrootsAdapter, HyprlandAdapter, get_compositor_adapter
 from ..contracts.base import ShellEventEnvelope
 from ..services.audio_service import AudioService
 from ..services.clipboard_service import ClipboardService
 from ..services.dev_toolbox import DevToolboxService
 from ..services.game_mode import GameModeService
+from ..services.memory_service import MemoryService
 from ..services.metrics_service import MetricsService
 from ..services.network_service import NetworkService
 from ..services.phone_service import PhoneService
@@ -21,8 +22,12 @@ from ..services.privacy_service import PrivacyService
 from ..services.security_service import SecurityService
 from ..services.snapshot_service import SnapshotService
 from ..services.storage_service import StorageService
+from ..services.game_watcher import GameWatcher
+from ..services.wellbeing import WellbeingTracker
+from .daemon_routes import _extract_app_class, register_extended_routes
 from .ipc_server import IPCServer
 from .service import ServiceRegistry
+from .state import Paths
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +50,15 @@ class PolyShellDaemon:
         self.metrics_service = MetricsService()
         self.clipboard_service = ClipboardService()
         self.gamemode_service = GameModeService()
+        self.game_watcher = GameWatcher(self.gamemode_service, Paths.current(), ipc_server=self.ipc_server)
+        self.memory_service = MemoryService()
         self.phone_service = PhoneService()
         self.security_service = SecurityService(socket_path=socket_path)
         self.storage_service = StorageService()
         self.dev_toolbox_service = DevToolboxService()
         self.snapshot_service = SnapshotService()
         self.privacy_service = PrivacyService()
+        self.wellbeing_tracker = WellbeingTracker(Paths.current())
 
         self.registry.register(self.audio_service)
         self.registry.register(self.network_service)
@@ -58,6 +66,7 @@ class PolyShellDaemon:
         self.registry.register(self.metrics_service)
         self.registry.register(self.clipboard_service)
         self.registry.register(self.gamemode_service)
+        self.registry.register(self.memory_service)
         self.registry.register(self.phone_service)
         self.registry.register(self.security_service)
         self.registry.register(self.storage_service)
@@ -69,13 +78,13 @@ class PolyShellDaemon:
 
     def _setup_ipc_handlers(self) -> None:
         """Register RPC routes on the IPC server."""
-        # Compositor endpoints (zero-fork queries)
-        self.ipc_server.register_handler("compositor.workspaces", lambda _p: HyprlandAdapter.get_workspaces())
-        self.ipc_server.register_handler("compositor.clients", lambda _p: HyprlandAdapter.get_clients())
-        self.ipc_server.register_handler("compositor.monitors", lambda _p: HyprlandAdapter.get_monitors())
+        # Compositor endpoints (zero-fork queries routed through active compositor adapter)
+        self.ipc_server.register_handler("compositor.workspaces", lambda _p: get_compositor_adapter().get_workspaces())
+        self.ipc_server.register_handler("compositor.clients", lambda _p: get_compositor_adapter().get_clients())
+        self.ipc_server.register_handler("compositor.monitors", lambda _p: get_compositor_adapter().get_monitors())
         self.ipc_server.register_handler(
             "compositor.dispatch",
-            lambda p: HyprlandAdapter.dispatch(p.get("dispatcher", ""), p.get("arg", "")),
+            lambda p: get_compositor_adapter().dispatch(p.get("dispatcher", ""), p.get("arg", "")),
         )
 
         # Audio endpoints
@@ -303,6 +312,8 @@ class PolyShellDaemon:
         except Exception as exc:
             logger.debug("BluetoothService initialization skipped: %s", exc)
 
+        register_extended_routes(self, self.ipc_server)
+
     def start(self) -> None:
         """Start all services, IPC server, and compositor event watcher."""
         if self._running:
@@ -321,6 +332,12 @@ class PolyShellDaemon:
             daemon=True,
         )
         self._event_thread.start()
+        self._game_watcher_thread = threading.Thread(
+            target=lambda: self.game_watcher.run_loop(self._stop_event.wait, lambda: self._running),
+            name="Auto-GameMode-Watcher",
+            daemon=True,
+        )
+        self._game_watcher_thread.start()
         logger.info("PolyShellDaemon initialized and running")
 
     def stop(self) -> None:
@@ -332,6 +349,8 @@ class PolyShellDaemon:
 
         if self._event_thread and self._event_thread.is_alive():
             self._event_thread.join(timeout=2.0)
+        if hasattr(self, "_game_watcher_thread") and self._game_watcher_thread.is_alive():
+            self._game_watcher_thread.join(timeout=2.0)
 
         self.ipc_server.stop()
 
@@ -339,27 +358,38 @@ class PolyShellDaemon:
 
         logger.info("PolyShellDaemon stopped")
 
+    def _handle_compositor_event(self, event_name: str, event_data: str) -> None:
+        app_class = _extract_app_class(event_name, event_data)
+        if app_class:
+            self.wellbeing_tracker.record_switch(app_class)
+        envelope = ShellEventEnvelope(
+            domain="compositor",
+            event=event_name,
+            data={"raw": event_data},
+        )
+        self.ipc_server.broadcast(envelope)
+
     def _hyprland_event_loop(self) -> None:
-        """Watch Hyprland Socket2 stream with resilient auto-reconnect on reload/crash."""
+        """Watch active compositor stream (Hyprland Socket2, Sway IPC, or Niri event-stream)."""
         backoff = 0.5
         while self._running:
-            if not HyprlandAdapter.is_available():
+            adapter = get_compositor_adapter()
+            if adapter is HyprlandAdapter and HyprlandAdapter.is_available():
+                stream = HyprlandAdapter.stream_events(stop_check=lambda: not self._running)
+            elif GenericWlrootsAdapter.is_available():
+                stream = GenericWlrootsAdapter.stream_events(stop_check=lambda: not self._running)
+            else:
                 self._stop_event.wait(1.0)
                 continue
 
             try:
-                for event_name, event_data in HyprlandAdapter.stream_events(stop_check=lambda: not self._running):
+                for event_name, event_data in stream:
                     if not self._running:
                         break
                     backoff = 0.5  # Reset backoff on successful event stream
-                    envelope = ShellEventEnvelope(
-                        domain="compositor",
-                        event=event_name,
-                        data={"raw": event_data},
-                    )
-                    self.ipc_server.broadcast(envelope)
+                    self._handle_compositor_event(event_name, event_data)
             except Exception as exc:
-                logger.debug("Hyprland event stream disconnected: %s", exc)
+                logger.debug("Compositor event stream disconnected: %s", exc)
 
             if not self._running:
                 break

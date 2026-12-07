@@ -119,6 +119,7 @@ CenterPreview 1.0 panels/CenterPreview.qml
 ClipboardPanel 1.0 panels/ClipboardPanel.qml
 ClipboardPreview 1.0 panels/ClipboardPreview.qml
 DayPanel 1.0 panels/DayPanel.qml
+DaySyncPage 1.0 panels/DaySyncPage.qml
 DesktopThemeMenu 1.0 panels/DesktopThemeMenu.qml
 DisplayProjectMenu 1.0 panels/DisplayProjectMenu.qml
 Dock 1.0 panels/Dock.qml
@@ -168,6 +169,7 @@ ArcadeOverlay 1.0 widgets/ArcadeOverlay.qml
 ArcadeCatchGame 1.0 widgets/ArcadeCatchGame.qml
 ArcadeFishingGame 1.0 widgets/ArcadeFishingGame.qml
 FishingPondView 1.0 widgets/FishingPondView.qml
+GamingHud 1.0 widgets/GamingHud.qml
 DesktopWidgetCard 1.0 widgets/DesktopWidgetCard.qml
 DesktopWidgets 1.0 widgets/DesktopWidgets.qml
 LivingLandscape 1.0 widgets/LivingLandscape.qml
@@ -183,13 +185,17 @@ SettingsMonitorsPage 1.0 settings/SettingsMonitorsPage.qml
 SettingsPanelPage 1.0 settings/SettingsPanelPage.qml
 SettingsSoundPage 1.0 settings/SettingsSoundPage.qml
 SettingsEcosystem 1.0 settings/SettingsEcosystem.qml
+SettingsFileInspectorCard 1.0 settings/SettingsFileInspectorCard.qml
 SettingsLanguage 1.0 settings/SettingsLanguage.qml
 SettingsNav 1.0 settings/SettingsNav.qml
 SettingsOverview 1.0 settings/SettingsOverview.qml
+SettingsPrivacyDevCard 1.0 settings/SettingsPrivacyDevCard.qml
+SettingsRiceCard 1.0 settings/SettingsRiceCard.qml
 SettingsShortcuts 1.0 settings/SettingsShortcuts.qml
 SettingsSystemCare 1.0 settings/SettingsSystemCare.qml
 SettingsSystemInput 1.0 settings/SettingsSystemInput.qml
 SettingsUpdateAbout 1.0 settings/SettingsUpdateAbout.qml
+SettingsWidgetSdkCard 1.0 settings/SettingsWidgetSdkCard.qml
 SettingsWidgets 1.0 settings/SettingsWidgets.qml
 ThemePage 1.0 settings/ThemePage.qml
 WelcomeShortcutsTab 1.0 welcome/WelcomeShortcutsTab.qml

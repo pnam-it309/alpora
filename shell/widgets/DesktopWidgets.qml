@@ -15,7 +15,7 @@ Scope {
     readonly property real safeTop: Session.visual.barTop + Session.visual.barHeight + Math.max(20, Session.visual.barBottom + 12)
     readonly property var config: WidgetState.values
     readonly property string targetScreen: Quickshell.screens.find(s => s.name === config.screen)?.name || (Quickshell.screens.length ? Quickshell.screens[0].name : "")
-    readonly property bool visible: !!modelData && Session.loaded && WidgetState.loaded && modelData.name === targetScreen && (config.clock.enabled || config.weather.enabled || config.music.enabled || (config.developer && config.developer.enabled) || (config.apps && config.apps.enabled) || (root.externalWidgets && root.externalWidgets.length > 0))
+    readonly property bool visible: !!modelData && Session.loaded && WidgetState.loaded && modelData.name === targetScreen && (config.clock.enabled || config.weather.enabled || config.music.enabled || (config.developer && config.developer.enabled) || (config.apps && config.apps.enabled) || (config.day && config.day.enabled) || (config.notifications && config.notifications.enabled) || (root.externalWidgets && root.externalWidgets.length > 0))
     property var externalWidgets: []
 
     function bounds(kind: string): var {

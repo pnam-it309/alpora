@@ -1,5 +1,6 @@
 """Tests for multi-compositor adapters (Hyprland and Generic wlroots)."""
 import os
+import subprocess
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -212,6 +213,41 @@ class TestCompositorAdapters(unittest.TestCase):
             mock_run.reset_mock()
             GenericWlrootsAdapter.get_monitors()
             self.assertEqual(mock_run.call_args_list[0].args[0][0], "niri")
+
+    @patch("poly_shell.adapters.base.SafeRunner.run")
+    def test_apply_monitor_layout_sway_and_niri(self, mock_run):
+        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        monitors = [{"name": "DP-1", "width": 2560, "height": 1440, "refresh_rate": 144, "x": 0, "y": 0, "scale": 1.25}]
+
+        with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "sway"}), \
+             patch("poly_shell.adapters.base.SafeRunner.is_available", side_effect=lambda cmd: cmd == "swaymsg"):
+            cmds = GenericWlrootsAdapter.apply_monitor_layout(monitors)
+            self.assertEqual(len(cmds), 1)
+            self.assertIn("output DP-1 enable mode 2560x1440@144Hz", cmds[0])
+
+        mock_run.reset_mock()
+        with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "niri"}), \
+             patch("poly_shell.adapters.base.SafeRunner.is_available", side_effect=lambda cmd: cmd == "niri"):
+            cmds = GenericWlrootsAdapter.apply_monitor_layout(monitors)
+            self.assertEqual(len(cmds), 4)
+            self.assertIn("niri msg output DP-1 mode 2560x1440@144Hz", cmds)
+
+    def test_stream_events_sway(self):
+        import json
+
+        fake_lines = [
+            json.dumps({"change": "focus", "container": {"app_id": "kitty", "name": "Shell"}}) + "\n",
+            json.dumps({"change": "focus", "current": {"name": "2"}}) + "\n",
+        ]
+        mock_proc = MagicMock()
+        mock_proc.stdout = iter(fake_lines)
+
+        with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "sway", "SWAYSOCK": "/run/user/1000/sway.sock"}), \
+             patch("poly_shell.adapters.base.SafeRunner.is_available", side_effect=lambda cmd: cmd == "swaymsg"), \
+             patch("subprocess.Popen", return_value=mock_proc):
+            events = list(GenericWlrootsAdapter.stream_events())
+            self.assertEqual(events[0], ("window_focus", "kitty"))
+            self.assertEqual(events[1], ("workspace_focus", "2"))
 
 
 if __name__ == "__main__":

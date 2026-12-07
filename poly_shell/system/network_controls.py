@@ -2,10 +2,25 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import shutil
 
 from ..adapters.base import SafeRunner
 from ..core.state import ConfigError, atomic_json, read_object
+
+_ALLOWED_EAP_METHODS = {"peap", "ttls", "tls"}
+_ALLOWED_PHASE2_AUTHS = {"mschapv2", "pap", "gtc", "md5"}
+
+
+def _validate_cert_path(raw_path, field: str) -> str:
+    cleaned = _validate_nm_string(raw_path, field, max_len=512)
+    if ".." in Path(cleaned).parts:
+        raise ConfigError(f"{field} cannot contain '..' traversal segments")
+    resolved = os.path.abspath(cleaned)
+    if not os.path.isfile(resolved):
+        raise ConfigError(f"{field} file not found: {resolved}")
+    return resolved
 
 
 def _has_control_chars(value: str) -> bool:
@@ -207,25 +222,47 @@ def connect_wifi(value, *, run_command=None):
 
     if identity is not None and identity != '':
         safe_identity = _validate_nm_string(identity, 'Wi-Fi identity', max_len=128)
+        eap_method = str(payload.get('eapMethod') or 'peap').strip().lower()
+        if eap_method not in _ALLOWED_EAP_METHODS:
+            raise ConfigError(f'Unsupported EAP method: {eap_method}')
+        phase2 = str(payload.get('phase2Auth') or 'mschapv2').strip().lower()
+        if phase2 not in _ALLOWED_PHASE2_AUTHS:
+            raise ConfigError(f'Unsupported Phase 2 authentication: {phase2}')
+
+        raw_ca = payload.get('caCert') or ''
+        ca_cert = _validate_cert_path(raw_ca, 'CA certificate') if str(raw_ca).strip() else ''
+
+        eap_props = ['802-1x.eap', eap_method, '802-1x.identity', safe_identity]
+        if eap_method == 'tls':
+            client_cert = _validate_cert_path(payload.get('clientCert') or '', 'Client certificate')
+            private_key = _validate_cert_path(payload.get('privateKey') or '', 'Private key')
+            eap_props += ['802-1x.client-cert', client_cert, '802-1x.private-key', private_key]
+            if password:
+                eap_props += ['802-1x.private-key-password', password]
+        else:
+            if not password:
+                raise ConfigError('Wi-Fi password cannot be empty for PEAP/TTLS')
+            eap_props += ['802-1x.phase2-auth', phase2, '802-1x.password', password]
+
+        if ca_cert:
+            eap_props += ['802-1x.ca-cert', ca_cert]
+        else:
+            eap_props += ['802-1x.system-ca-certs', 'yes']
+
         chk = run_cmd(['nmcli', '-t', '-f', 'NAME', 'connection', 'show'], check=False)
         existing = [entry.strip() for entry in chk.stdout.splitlines() if entry.strip()]
         if ssid in existing:
-            run_cmd(['nmcli', 'connection', 'modify', ssid,
-                     '802-1x.eap', 'peap',
-                     '802-1x.phase2-auth', 'mschapv2',
-                     '802-1x.identity', safe_identity,
-                     '802-1x.password', password])
+            run_cmd(['nmcli', 'connection', 'modify', ssid, *eap_props])
         else:
-            args = ['nmcli', 'connection', 'add', 'type', 'wifi',
-                    'con-name', ssid, 'ssid', ssid,
-                    'wifi-sec.key-mgmt', 'wpa-eap',
-                    '802-1x.eap', 'peap',
-                    '802-1x.phase2-auth', 'mschapv2',
-                    '802-1x.identity', safe_identity,
-                    '802-1x.password', password]
+            args = [
+                'nmcli', 'connection', 'add', 'type', 'wifi',
+                'con-name', ssid, 'ssid', ssid,
+                'wifi-sec.key-mgmt', 'wpa-eap',
+                *eap_props,
+            ]
             run_cmd(args)
         run_cmd(['nmcli', 'connection', 'up', ssid])
-        return {'success': True, 'ssid': ssid}
+        return {'success': True, 'ssid': ssid, 'eap': eap_method}
 
     args = ['nmcli', 'device', 'wifi', 'connect', ssid]
     if password:

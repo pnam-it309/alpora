@@ -10,7 +10,7 @@ ShellRoot {
     id: root
     // Shared shell state and IPC endpoints live in this root.
     function focusedScreen(): string {
-        const monitor = Hyprland.focusedMonitor;
+        const monitor = WindowTracker.isHyprland ? Hyprland.focusedMonitor : null;
         return monitor ? monitor.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
     }
 
@@ -39,6 +39,7 @@ ShellRoot {
     Variants { model: Quickshell.screens; BrightnessOverlay {} }
     Variants { model: Quickshell.screens; VideoPipOverlay {} }
     Variants { model: Quickshell.screens; ArcadeOverlay {} }
+    Variants { model: Quickshell.screens; GamingHud {} }
 
     // Native Wayland shortcuts avoid spawning an IPC client before input can
     // reach the launcher. Keep registration once per shell, not per monitor.
