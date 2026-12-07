@@ -1081,6 +1081,7 @@
   "day.caldav_username": "Username",
   "day.caldav_password": "Password (stored in keyring)",
   "day.caldav_saved": "CalDAV credentials saved",
+  "day.caldav_allow_insecure_http": "Allow insecure HTTP (local servers only)",
   "day.wellbeing_today": "Screen time today: {minutes} min",
   "gamemode.auto_label": "Auto Game Mode (process watcher)",
   "gamemode.hud_label": "Compact Gaming HUD overlay",

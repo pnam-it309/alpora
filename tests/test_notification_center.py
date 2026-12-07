@@ -127,6 +127,38 @@ class TestNotificationHistoryBuffer(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["id"], "d1")
 
+    def test_sync_items_dedupes_and_respects_hidden_ids(self):
+        """Verify sync_items merges new items, skips cleared/dismissed IDs, and avoids no-op saves."""
+        self.history.add({"id": "10", "app_name": "Mail", "summary": "Old"})
+        self.history.dismiss("10")
+
+        res1 = self.history.sync_items([
+            {"id": "10", "app_name": "Mail", "summary": "Old"},
+            {"id": "11", "app_name": "Chat", "summary": "Hello"},
+        ])
+        self.assertTrue(res1["success"])
+        self.assertEqual(res1["added"], 1)
+        items = self.history.get_history()
+        self.assertEqual([str(i["id"]) for i in items], ["11"])
+
+        # Re-syncing identical items is a no-op
+        res2 = self.history.sync_items([{"id": "11", "app_name": "Chat", "summary": "Hello"}])
+        self.assertEqual(res2["added"], 0)
+
+        # Clearing records hidden IDs so sync_items does not resurrect them
+        self.history.clear()
+        res3 = self.history.sync_items([{"id": "11", "app_name": "Chat", "summary": "Hello"}])
+        self.assertEqual(res3["added"], 0)
+        self.assertEqual(len(self.history.get_history()), 0)
+
+        # Reused mako ID with different content after daemon/mako restart must NOT be dropped
+        res4 = self.history.sync_items([{"id": "11", "app-name": "Calendar", "summary": "Standup", "app-icon": "cal"}])
+        self.assertEqual(res4["added"], 1)
+        items_after = self.history.get_history()
+        self.assertEqual(len(items_after), 1)
+        self.assertEqual(items_after[0]["app_name"], "Calendar")
+        self.assertEqual(items_after[0]["app_icon"], "cal")
+
     def test_mark_as_read(self):
         """Verify marking single, per-app, and all notifications as read."""
         self.history.add({"id": "m1", "app_name": "Mail", "summary": "Mail 1", "read": False})
@@ -303,6 +335,15 @@ class TestNotificationHistoryIpc(unittest.TestCase):
 
             res_final = self._send_request(client, "notifications.list", {}, 25)
             self.assertEqual(len(res_final.get("data", {}).get("notifications", [])), 0)
+
+            res_sync = self._send_request(
+                client,
+                "notifications.sync",
+                {"items": [{"id": "g2", "app_name": "Firefox", "summary": "F1"}, {"id": "g3", "app_name": "Mako", "summary": "New"}]},
+                26,
+            )
+            self.assertTrue(res_sync.get("success"))
+            self.assertEqual(res_sync.get("data", {}).get("added"), 1)
         finally:
             client.close()
 

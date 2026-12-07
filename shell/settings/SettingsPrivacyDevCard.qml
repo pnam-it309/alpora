@@ -83,7 +83,7 @@ ColumnLayout {
                 spacing: 8
                 Text {
                     Layout.fillWidth: true
-                    text: (appRow.modelData.name || appRow.modelData.app_id) + (appRow.modelData.network_access ? " [net]" : "")
+                    text: (appRow.modelData.app_name || appRow.modelData.name || appRow.modelData.app_id) + (appRow.modelData.has_network ? " [net]" : "")
                     color: Session.foreground
                     font.family: Session.fontFamily
                     font.pixelSize: 12
@@ -96,10 +96,10 @@ ColumnLayout {
                     onClicked: root.runRpc("privacy.isolate", { app: appRow.modelData.app_id }, root.refreshPrivacy)
                 }
                 AppearanceButton {
-                    text: appRow.modelData.network_access ? I18n.tr("settings.privacy_revoke_net") : I18n.tr("settings.privacy_allow_net")
-                    symbol: appRow.modelData.network_access ? "lock" : "wifi"
+                    text: appRow.modelData.has_network ? I18n.tr("settings.privacy_revoke_net") : I18n.tr("settings.privacy_allow_net")
+                    symbol: appRow.modelData.has_network ? "lock" : "wifi"
                     enabled: !root.busy
-                    onClicked: root.runRpc("privacy.set_permission", { app: appRow.modelData.app_id, permission: "network", allowed: !appRow.modelData.network_access }, root.refreshPrivacy)
+                    onClicked: root.runRpc("privacy.set_permission", { app: appRow.modelData.app_id, permission: "network", allowed: !appRow.modelData.has_network }, root.refreshPrivacy)
                 }
             }
         }

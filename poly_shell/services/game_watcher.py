@@ -65,7 +65,7 @@ class GameWatcher:
             "enabled": self._enabled,
             "auto_owned": self._auto_owned,
             "active_game": self._active_game,
-            "game_mode_active": self.gamemode_service.get_state().active,
+            "game_mode_active": self.gamemode_service.get_state().enabled,
         }
 
     def detect_running_game(self, proc_root: Path = Path("/proc")) -> str | None:
@@ -115,7 +115,7 @@ class GameWatcher:
             return False
 
         matched = self.detect_running_game(proc_root=proc_root)
-        is_active = self.gamemode_service.get_state().active
+        is_active = self.gamemode_service.get_state().enabled
 
         if matched and not is_active:
             if self.gamemode_service.enable(matched):

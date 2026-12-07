@@ -15,6 +15,8 @@ ScrollView {
     property url wallpaper: ""
     property var selectedNetwork: null
     property bool isEnterprise: false
+    property string eapMethod: "peap"
+    property string phase2Auth: "mschapv2"
     property string localError: ""
     signal navigate(string page)
     signal chooseWallpaper
@@ -27,6 +29,12 @@ ScrollView {
     onPageChanged: {
         selectedNetwork = null;
         isEnterprise = false;
+        eapMethod = "peap";
+        phase2Auth = "mschapv2";
+        enterpriseIdentity.clear();
+        caCertField.clear();
+        clientCertField.clear();
+        privateKeyField.clear();
         password.clear();
         localError = "";
     }
@@ -125,20 +133,140 @@ ScrollView {
                 font.family: Session.fontFamily
                 font.pixelSize: 14
             }
-            TextField {
-                id: enterpriseIdentity
+            ColumnLayout {
                 visible: root.isEnterprise
                 Layout.fillWidth: true
-                placeholderText: I18n.tr("wifi.enterprise_identity")
-                echoMode: TextInput.Normal
-                color: PolyTheme.Theme.color("#eff1f4")
-                font.family: Session.fontFamily
-                font.pixelSize: 14
-                padding: 12
-                background: Rectangle {
-                    radius: 9
-                    color: PolyTheme.Theme.color("#252c33")
-                    border.color: enterpriseIdentity.activeFocus ? PolyTheme.Theme.color("#b5c99d") : PolyTheme.Theme.color("#596166")
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text { text: I18n.tr("wifi.eap_method"); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 12 }
+                    Repeater {
+                        model: [{ id: "peap", label: "PEAP" }, { id: "ttls", label: "TTLS" }, { id: "tls", label: "TLS" }]
+                        Rectangle {
+                            id: eapChip
+                            required property var modelData
+                            implicitWidth: eapChipText.implicitWidth + 18
+                            implicitHeight: 28
+                            radius: 7
+                            color: root.eapMethod === eapChip.modelData.id ? Session.accent : Glass.tint(Session.surface, 0.5)
+                            border.width: 1
+                            border.color: Glass.tint(Session.accent, root.eapMethod === eapChip.modelData.id ? 0.6 : 0.25)
+                            Text {
+                                id: eapChipText
+                                anchors.centerIn: parent
+                                text: eapChip.modelData.label
+                                color: root.eapMethod === eapChip.modelData.id ? Session.background : Session.foreground
+                                font.family: Session.fontFamily
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.eapMethod = eapChip.modelData.id
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: root.eapMethod !== "tls"
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text { text: I18n.tr("wifi.phase2_auth"); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 12 }
+                    Repeater {
+                        model: [{ id: "mschapv2", label: "MSCHAPv2" }, { id: "pap", label: "PAP" }, { id: "gtc", label: "GTC" }]
+                        Rectangle {
+                            id: p2Chip
+                            required property var modelData
+                            implicitWidth: p2ChipText.implicitWidth + 16
+                            implicitHeight: 28
+                            radius: 7
+                            color: root.phase2Auth === p2Chip.modelData.id ? Session.accent : Glass.tint(Session.surface, 0.5)
+                            border.width: 1
+                            border.color: Glass.tint(Session.accent, root.phase2Auth === p2Chip.modelData.id ? 0.6 : 0.25)
+                            Text {
+                                id: p2ChipText
+                                anchors.centerIn: parent
+                                text: p2Chip.modelData.label
+                                color: root.phase2Auth === p2Chip.modelData.id ? Session.background : Session.foreground
+                                font.family: Session.fontFamily
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.phase2Auth = p2Chip.modelData.id
+                            }
+                        }
+                    }
+                }
+                TextField {
+                    id: enterpriseIdentity
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("wifi.enterprise_identity")
+                    echoMode: TextInput.Normal
+                    color: Session.foreground
+                    font.family: Session.fontFamily
+                    font.pixelSize: 14
+                    padding: 12
+                    background: Rectangle {
+                        radius: 9
+                        color: Glass.tint(Session.surface, 0.6)
+                        border.width: 1
+                        border.color: enterpriseIdentity.activeFocus ? Session.accent : Glass.tint(Session.muted, 0.4)
+                    }
+                }
+                Text { text: I18n.tr("wifi.ca_cert_label"); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 11 }
+                TextField {
+                    id: caCertField
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("wifi.ca_cert_placeholder")
+                    color: Session.foreground
+                    font.family: Session.fontFamily
+                    font.pixelSize: 13
+                    padding: 10
+                    background: Rectangle {
+                        radius: 9
+                        color: Glass.tint(Session.surface, 0.6)
+                        border.width: 1
+                        border.color: caCertField.activeFocus ? Session.accent : Glass.tint(Session.muted, 0.4)
+                    }
+                }
+                Text { visible: root.eapMethod === "tls"; text: I18n.tr("wifi.client_cert_label"); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 11 }
+                TextField {
+                    id: clientCertField
+                    visible: root.eapMethod === "tls"
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("wifi.client_cert_placeholder")
+                    color: Session.foreground
+                    font.family: Session.fontFamily
+                    font.pixelSize: 13
+                    padding: 10
+                    background: Rectangle {
+                        radius: 9
+                        color: Glass.tint(Session.surface, 0.6)
+                        border.width: 1
+                        border.color: clientCertField.activeFocus ? Session.accent : Glass.tint(Session.muted, 0.4)
+                    }
+                }
+                Text { visible: root.eapMethod === "tls"; text: I18n.tr("wifi.private_key_label"); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 11 }
+                TextField {
+                    id: privateKeyField
+                    visible: root.eapMethod === "tls"
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("wifi.private_key_placeholder")
+                    color: Session.foreground
+                    font.family: Session.fontFamily
+                    font.pixelSize: 13
+                    padding: 10
+                    background: Rectangle {
+                        radius: 9
+                        color: Glass.tint(Session.surface, 0.6)
+                        border.width: 1
+                        border.color: privateKeyField.activeFocus ? Session.accent : Glass.tint(Session.muted, 0.4)
+                    }
                 }
             }
             TextField {
@@ -163,7 +291,8 @@ ScrollView {
                 text: I18n.tr("wifi.connect_button")
                 symbol: "wifi"
                 primary: true
-                enabled: (!root.isEnterprise ? (password.text.length >= 8 && password.text.length <= 63) : (enterpriseIdentity.text.trim().length > 0 && password.text.length > 0))
+                readonly property bool tlsReady: root.eapMethod === "tls" ? (clientCertField.text.trim().length > 0 && privateKeyField.text.trim().length > 0) : password.text.length > 0
+                enabled: (!root.isEnterprise ? (password.text.length >= 8 && password.text.length <= 63) : (enterpriseIdentity.text.trim().length > 0 && tlsReady))
                 onClicked: {
                     if (!root.selectedNetwork)
                         return;
@@ -171,12 +300,21 @@ ScrollView {
                         Desktop.request("wifi-connect", JSON.stringify({
                             ssid: root.selectedNetwork.name,
                             identity: enterpriseIdentity.text.trim(),
-                            password: password.text
+                            password: password.text,
+                            eapMethod: root.eapMethod,
+                            phase2Auth: root.phase2Auth,
+                            caCert: caCertField.text.trim(),
+                            clientCert: clientCertField.text.trim(),
+                            privateKey: privateKeyField.text.trim()
                         }));
                     } else {
                         root.selectedNetwork.connectWithPsk(password.text);
                     }
                     password.clear();
+                    enterpriseIdentity.clear();
+                    caCertField.clear();
+                    clientCertField.clear();
+                    privateKeyField.clear();
                     root.selectedNetwork = null;
                     root.isEnterprise = false;
                 }
@@ -230,8 +368,9 @@ ScrollView {
                     enabled: Session.bluetoothEnabled
                     onClicked: {
                         const shellRoot = Quickshell.env("POLY_SHELL_ROOT");
-                        if (shellRoot) {
-                            Quickshell.execDetached(["quickshell", "ipc", "--path", shellRoot + "/shell/shell.qml", "call", "quick-settings", "navigate", "bluetooth-pair"]);
+                        const targetScreen = Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "";
+                        if (shellRoot && targetScreen) {
+                            Quickshell.execDetached(["quickshell", "ipc", "--path", shellRoot + "/shell", "call", "quick-settings-" + targetScreen, "navigate", "bluetooth-pair"]);
                         } else {
                             root.terminal(["bluetoothctl"]);
                         }

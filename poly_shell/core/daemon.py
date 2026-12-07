@@ -304,8 +304,14 @@ class PolyShellDaemon:
 
             self.ipc_server.register_handler("bluetooth.status", lambda _p: BluetoothService.get_status())
             self.ipc_server.register_handler("bluetooth.devices", lambda _p: BluetoothService.list_devices())
-            self.ipc_server.register_handler("bluetooth.scan", lambda p: BluetoothService.scan(bool(p.get("enable", True))))
-            self.ipc_server.register_handler("bluetooth.pair", lambda p: BluetoothService.pair(str(p.get("mac", "")), p.get("pin")))
+            self.ipc_server.register_handler(
+                "bluetooth.scan",
+                lambda p: BluetoothService.scan_async(bool(p.get("enable", True)), ipc_server=self.ipc_server),
+            )
+            self.ipc_server.register_handler(
+                "bluetooth.pair",
+                lambda p: BluetoothService.pair_async(str(p.get("mac", "")), p.get("pin"), ipc_server=self.ipc_server),
+            )
             self.ipc_server.register_handler("bluetooth.trust", lambda p: BluetoothService.trust(str(p.get("mac", ""))))
             self.ipc_server.register_handler("bluetooth.connect", lambda p: BluetoothService.connect(str(p.get("mac", ""))))
             self.ipc_server.register_handler("bluetooth.disconnect", lambda p: BluetoothService.disconnect(str(p.get("mac", ""))))

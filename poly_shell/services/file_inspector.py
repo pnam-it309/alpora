@@ -37,15 +37,48 @@ def compute_file_hashes(path: Path, max_bytes: int = 500 * 1024 * 1024) -> dict[
         return {"error": str(exc)}
 
 
+_BLOCKED_PREFIXES = (
+    Path("/proc"),
+    Path("/sys"),
+    Path("/dev"),
+    Path("/boot"),
+    Path("/root"),
+)
+_BLOCKED_EXACT = (
+    Path("/etc/shadow"),
+    Path("/etc/gshadow"),
+    Path("/etc/sudoers"),
+)
+
+
 class FileInspectorService:
     """Provides comprehensive file/folder properties matching and exceeding Windows Properties dialog."""
 
     @staticmethod
-    def inspect(target_path: str, compute_hashes: bool = True) -> dict[str, Any]:
+    def inspect(
+        target_path: str,
+        compute_hashes: bool = True,
+        *,
+        max_depth: int = 8,
+        max_items: int = 25000,
+        max_hash_bytes: int = 500 * 1024 * 1024,
+        allowed_roots: list[Path] | None = None,
+    ) -> dict[str, Any]:
         """Inspect file or directory metadata, sizes, permissions and checksums."""
         if not isinstance(target_path, str) or not target_path.strip() or any(c in target_path for c in "\x00\r\n"):
             return {"exists": False, "error": "Invalid target path"}
-        path = Path(target_path.strip()).expanduser().resolve()
+        raw_path = Path(target_path.strip()).expanduser()
+        if ".." in raw_path.parts:
+            return {"exists": False, "error": "Path traversal '..' is not allowed"}
+        path = raw_path.resolve()
+        if path == Path("/"):
+            return {"exists": False, "error": "Refusing to inspect filesystem root '/'"}
+        if any(path == p or path.is_relative_to(p) for p in _BLOCKED_PREFIXES) or path in _BLOCKED_EXACT:
+            return {"exists": False, "error": f"Refusing sensitive system path: {path}"}
+        if allowed_roots is not None:
+            resolved_roots = [r.resolve() for r in allowed_roots]
+            if not any(path == root or path.is_relative_to(root) for root in resolved_roots):
+                return {"exists": False, "error": f"Path outside allowed directories: {path}"}
         if not path.exists():
             return {"exists": False, "error": f"Không tìm thấy tệp hoặc thư mục: {path}"}
 
@@ -67,23 +100,34 @@ class FileInspectorService:
         ctime = datetime.datetime.fromtimestamp(st.st_ctime).strftime("%Y-%m-%d %H:%M:%S")
         mtime = datetime.datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
 
-        # Recursive size calculation for directory
+        # Bounded recursive size calculation for directory
         total_size = st.st_size
         item_count = 0
+        truncated = False
         if is_dir:
             total_size = 0
             try:
-                for dirpath, _dirnames, filenames in os.walk(str(path), followlinks=False):
+                for dirpath, dirnames, filenames in os.walk(str(path), followlinks=False):
+                    depth = len(Path(dirpath).relative_to(path).parts)
+                    if depth >= max_depth:
+                        dirnames[:] = []
                     for fname in filenames:
                         item_count += 1
+                        if item_count > max_items:
+                            item_count = max_items
+                            truncated = True
+                            break
                         try:
                             total_size += os.lstat(os.path.join(dirpath, fname)).st_size
                         except OSError:
                             pass
+                    if truncated:
+                        dirnames[:] = []
+                        break
             except OSError:
                 pass
 
-        hashes = compute_file_hashes(path) if (not is_dir and compute_hashes) else {}
+        hashes = compute_file_hashes(path, max_bytes=max_hash_bytes) if (not is_dir and compute_hashes) else {}
 
         return {
             "exists": True,
@@ -95,6 +139,7 @@ class FileInspectorService:
             "size_bytes": total_size,
             "size_human": _format_bytes(total_size),
             "item_count": item_count if is_dir else 1,
+            "truncated": truncated,
             "created_at": ctime,
             "modified_at": mtime,
             "permissions_octal": perm_octal,

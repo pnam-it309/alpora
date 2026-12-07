@@ -21,9 +21,9 @@ Item {
                     RowLayout {
                         Text { text: "CPU"; color: Session.accent; font.pixelSize: 13; font.weight: Font.Bold }
                         Item { Layout.fillWidth: true }
-                        Text { text: ((root.performanceData.cpu || {}).percent || 0) + "%"; color: Session.foreground; font.pixelSize: 15; font.weight: Font.Bold }
+                        Text { text: (root.performanceData.cpu_percent ?? (root.performanceData.cpu || {}).percent ?? 0) + "%"; color: Session.foreground; font.pixelSize: 15; font.weight: Font.Bold }
                     }
-                    Text { text: (root.performanceData.cpu || {}).model || "Processor"; color: Session.muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { text: root.performanceData.cpu_model || (root.performanceData.cpu || {}).model || "Processor"; color: Session.muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
                 }
             }
             // Memory Card
@@ -35,9 +35,9 @@ Item {
                     RowLayout {
                         Text { text: I18n.tr("tasks.col_memory"); color: Session.accent; font.pixelSize: 13; font.weight: Font.Bold }
                         Item { Layout.fillWidth: true }
-                        Text { text: ((root.performanceData.memory || {}).percent || 0) + "%"; color: Session.foreground; font.pixelSize: 15; font.weight: Font.Bold }
+                        Text { text: (root.performanceData.memory_percent ?? (root.performanceData.memory || {}).percent ?? 0) + "%"; color: Session.foreground; font.pixelSize: 15; font.weight: Font.Bold }
                     }
-                    Text { text: ((root.performanceData.memory || {}).used_mb || 0) + " / " + ((root.performanceData.memory || {}).total_mb || 0) + " MB"; color: Session.muted; font.pixelSize: 11 }
+                    Text { text: (root.performanceData.memory_used_mb ?? (root.performanceData.memory || {}).used_mb ?? 0) + " / " + (root.performanceData.memory_total_mb ?? (root.performanceData.memory || {}).total_mb ?? 0) + " MB"; color: Session.muted; font.pixelSize: 11 }
                 }
             }
             Item { Layout.fillHeight: true }

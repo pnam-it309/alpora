@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .state import ConfigError, Paths, atomic_json
+from .state import ConfigError, Paths, atomic_json, read_object, update_session
 
 RICE_SCHEMA_VERSION = 1
 MAX_MANIFEST_BYTES = 1024 * 1024
@@ -95,6 +95,57 @@ def _validate_theme_payload(raw_bytes: bytes) -> dict[str, Any]:
     return data
 
 
+def _apply_imported_theme(paths: Paths, theme_data: dict[str, Any]) -> None:
+    """Persist and activate imported theme metadata without failing in headless environments."""
+    from ..theming import themes
+
+    ident = str(theme_data.get("theme") or theme_data.get("id") or "alpine")
+    auto_colors = bool(theme_data.get("colorsFromWallpaper", True))
+    is_known = ident in themes.IDS or (paths.config / "themes" / f"{ident}.json").is_file()
+    if is_known:
+        try:
+            themes.apply_theme(paths, ident, automatic=auto_colors, activate=False)
+            custom_palette = theme_data.get("palette")
+            if isinstance(custom_palette, dict):
+                app_path = paths.config / "appearance.json"
+                existing = read_object(app_path) if app_path.exists() else {}
+                appearance = dict(existing) if isinstance(existing, dict) else {}
+                appearance["palette"] = custom_palette
+                atomic_json(app_path, appearance)
+                try:
+                    update_session(paths)
+                except (ConfigError, OSError):
+                    pass
+            if paths.config == Paths.current().config:
+                doc = themes.load_theme(paths, ident)
+                palette = custom_palette or doc.get("palette")
+                if isinstance(palette, dict):
+                    try:
+                        themes.runtime_border(palette)
+                    except (ConfigError, OSError):
+                        pass
+                    themes.notify_toolkit(paths, palette, doc.get("iconTheme", "Poly-Alpine"))
+            return
+        except (ConfigError, OSError):
+            pass
+
+    app_path = paths.config / "appearance.json"
+    existing = read_object(app_path) if app_path.exists() else {}
+    appearance = dict(existing) if isinstance(existing, dict) else {}
+    appearance.update({
+        "schemaVersion": 1,
+        "theme": ident,
+        "colorsFromWallpaper": auto_colors,
+    })
+    if "palette" in theme_data:
+        appearance["palette"] = theme_data["palette"]
+    atomic_json(app_path, appearance)
+    try:
+        update_session(paths)
+    except (ConfigError, OSError):
+        pass
+
+
 def export_rice(
     paths: Paths,
     output_path: Path | str,
@@ -103,9 +154,14 @@ def export_rice(
     description: str = "ALPORA Desktop Rice Package",
 ) -> Path:
     """Bundle active theme, wallpaper, and configuration into an .alpora-rice archive."""
-    out = Path(output_path)
+    for label, text in (("output_path", str(output_path)), ("name", name), ("author", author), ("description", description)):
+        if any(c in text for c in "\0\r\n"):
+            raise ConfigError(f"Control character not allowed in {label}")
+    out = Path(output_path).expanduser()
     if not out.name.endswith(".alpora-rice") and not out.name.endswith(".tar.gz"):
-        out = out.with_suffix(".alpora-rice")
+        out = Path(f"{out}.alpora-rice")
+    if out.is_symlink():
+        raise ConfigError(f"Refusing to overwrite symlink for rice export: {out}")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     if hasattr(paths, "runtime") and paths.runtime:
@@ -126,31 +182,49 @@ def export_rice(
             "files": [],
         }
 
-        # Check theme setting
-        theme_file = paths.config / "theme.json" if hasattr(paths, "config") else None
-        if theme_file and theme_file.exists():
-            try:
-                theme_data = json.loads(theme_file.read_text(encoding="utf-8"))
-                manifest["theme"] = theme_data.get("theme", "alpine")
-                shutil.copy2(theme_file, temp_dir / "theme.json")
-                manifest["files"].append("theme.json")
-            except (json.JSONDecodeError, OSError):
-                pass
+        # Check theme setting (prefer live appearance.json, fall back to theme.json)
+        theme_candidates = []
+        if hasattr(paths, "config"):
+            theme_candidates = [paths.config / "appearance.json", paths.config / "theme.json"]
+        for theme_file in theme_candidates:
+            if theme_file.exists():
+                try:
+                    theme_data = json.loads(theme_file.read_text(encoding="utf-8"))
+                    if isinstance(theme_data, dict):
+                        manifest["theme"] = theme_data.get("theme", theme_data.get("id", "alpine"))
+                        shutil.copy2(theme_file, temp_dir / "theme.json")
+                        manifest["files"].append("theme.json")
+                        break
+                except (json.JSONDecodeError, OSError):
+                    pass
 
-        # Check wallpaper setting
-        wallpaper_file = paths.state / "wallpaper.json" if hasattr(paths, "state") else None
-        if wallpaper_file and wallpaper_file.exists():
-            try:
-                wp_data = json.loads(wallpaper_file.read_text(encoding="utf-8"))
-                current_wp = Path(wp_data.get("path", ""))
-                if current_wp.exists() and current_wp.is_file():
-                    target_wp = temp_dir / f"wallpaper{current_wp.suffix}"
-                    shutil.copy2(current_wp, target_wp)
-                    manifest["has_wallpaper"] = True
-                    manifest["wallpaper_file"] = target_wp.name
-                    manifest["files"].append(target_wp.name)
-            except (json.JSONDecodeError, OSError):
-                pass
+        # Check wallpaper setting (canonical config/wallpaper.json {"image": ...}, fallback state/wallpaper.json)
+        wp_candidates = []
+        if hasattr(paths, "config"):
+            wp_candidates.append(paths.config / "wallpaper.json")
+        if hasattr(paths, "state"):
+            wp_candidates.append(paths.state / "wallpaper.json")
+        for wallpaper_file in wp_candidates:
+            if wallpaper_file.exists():
+                try:
+                    wp_data = json.loads(wallpaper_file.read_text(encoding="utf-8"))
+                    raw_wp = wp_data.get("image") or wp_data.get("path") or ""
+                    if not isinstance(raw_wp, str) or not raw_wp.strip():
+                        continue
+                    current_wp = Path(raw_wp).expanduser().resolve()
+                    if (
+                        current_wp.exists()
+                        and current_wp.is_file()
+                        and current_wp.suffix.lower() in _ALLOWED_WP_SUFFIXES
+                    ):
+                        target_wp = temp_dir / f"wallpaper{current_wp.suffix.lower()}"
+                        shutil.copy2(current_wp, target_wp)
+                        manifest["has_wallpaper"] = True
+                        manifest["wallpaper_file"] = target_wp.name
+                        manifest["files"].append(target_wp.name)
+                        break
+                except (json.JSONDecodeError, OSError):
+                    pass
 
         # Write manifest
         (temp_dir / "rice.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -167,8 +241,10 @@ def export_rice(
 
 def inspect_rice(archive_path: Path | str) -> dict[str, Any]:
     """Inspect and return manifest data of an .alpora-rice bundle."""
-    archive = Path(archive_path)
-    if not archive.exists():
+    archive = Path(archive_path).expanduser()
+    if archive.is_symlink():
+        raise ConfigError(f"Refusing symlinked rice archive: {archive}")
+    if not archive.exists() or not archive.is_file():
         raise FileNotFoundError(f"Rice archive not found: {archive}")
 
     with tarfile.open(archive, "r:gz") as tar:
@@ -191,8 +267,8 @@ def inspect_rice(archive_path: Path | str) -> dict[str, Any]:
 
 def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> dict[str, Any]:
     """Extract and optionally apply a rice archive."""
-    manifest = inspect_rice(archive_path)
-    archive = Path(archive_path)
+    archive = Path(archive_path).expanduser()
+    manifest = inspect_rice(archive)
 
     if not apply:
         return {"status": "preview", "manifest": manifest}
@@ -200,6 +276,7 @@ def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> d
     paths.config.mkdir(parents=True, exist_ok=True)
     paths.state.mkdir(parents=True, exist_ok=True)
 
+    applied_wp: Path | None = None
     with tarfile.open(archive, "r:gz") as tar:
         _validate_archive_members(tar)
         # Extract and validate theme
@@ -208,6 +285,7 @@ def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> d
             raw_theme = _read_tar_member_bytes(tar, theme_member, MAX_THEME_BYTES)
             theme_data = _validate_theme_payload(raw_theme)
             atomic_json(paths.config / "theme.json", theme_data)
+            _apply_imported_theme(paths, theme_data)
         except KeyError:
             pass
 
@@ -228,8 +306,17 @@ def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> d
                 if not dest_wp.is_relative_to(wp_dir) or (wp_dir / safe_wp_name).is_symlink():
                     raise ConfigError(f"Unsafe wallpaper destination path: {wp_name!r}")
                 dest_wp.write_bytes(wp_bytes)
-                atomic_json(paths.state / "wallpaper.json", {"path": str(dest_wp)})
+                atomic_json(paths.config / "wallpaper.json", {"image": str(dest_wp)})
+                applied_wp = dest_wp
             except KeyError:
                 pass
+
+    if applied_wp is not None and paths.config == Paths.current().config:
+        try:
+            from ..system.desktop import wallpaper as apply_wallpaper
+
+            apply_wallpaper(paths, str(applied_wp))
+        except (ConfigError, OSError):
+            pass
 
     return {"status": "applied", "manifest": manifest}

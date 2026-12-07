@@ -10,7 +10,9 @@ from poly_shell.core.daemon_routes import _extract_app_class, register_extended_
 from poly_shell.services.bluetooth_service import BluetoothService
 from poly_shell.services.caldav_sync import get_caldav_status, save_caldav_config
 from poly_shell.services.file_inspector import FileInspectorService
+from poly_shell.services.game_mode import GameModeService
 from poly_shell.services.game_watcher import GameWatcher
+from poly_shell.services.privacy_service import PrivacyService
 from poly_shell.state import ConfigError, Paths, atomic_json
 from poly_shell.system.network_controls import connect_wifi
 from poly_shell.widgets import DEFAULTS as WIDGET_DEFAULTS
@@ -100,6 +102,11 @@ class TestExtendedFeatures(unittest.TestCase):
         status = get_caldav_status(self.paths)
         self.assertTrue(status["configured"])
         self.assertEqual(status["username"], "pnam")
+        self.assertFalse(status["allow_insecure_http"])
+
+        with patch("poly_shell.services.caldav_sync._store_secret_tool", return_value=True):
+            save_caldav_config(self.paths, "http://127.0.0.1:5232/dav", "pnam", "pw", allow_insecure_http=True)
+        self.assertTrue(get_caldav_status(self.paths)["allow_insecure_http"])
 
     def test_widgets_day_and_notifications_migration(self):
         legacy = deepcopy(WIDGET_DEFAULTS)
@@ -115,25 +122,28 @@ class TestExtendedFeatures(unittest.TestCase):
         (proc_dir / "4242").mkdir(parents=True)
         (proc_dir / "4242" / "comm").write_text("gamescope\n", encoding="utf-8")
 
-        gm = SimpleNamespace(
-            _active=False,
-            get_state=lambda: SimpleNamespace(active=gm._active),
-            enable=lambda _g="": (setattr(gm, "_active", True) or True),
-            disable=lambda: (setattr(gm, "_active", False) or True),
-        )
+        gm = GameModeService(paths=self.paths)
         ipc = FakeIpcServer()
         watcher = GameWatcher(gm, paths=self.paths, ipc_server=ipc)
 
-        self.assertTrue(watcher.poll_once(proc_root=proc_dir))
-        self.assertTrue(gm._active)
-        self.assertEqual(watcher.get_status()["active_game"], "gamescope")
+        with (
+            patch("poly_shell.services.game_mode.SafeRunner.is_available", return_value=False),
+            patch("poly_shell.services.game_mode.os.setpriority"),
+            patch("poly_shell.services.game_mode.glob.glob", return_value=[]),
+        ):
+            self.assertTrue(watcher.poll_once(proc_root=proc_dir))
+            self.assertTrue(gm.get_state().enabled)
+            status_on = watcher.get_status()
+            self.assertEqual(status_on["active_game"], "gamescope")
+            self.assertTrue(status_on["game_mode_active"])
 
-        (proc_dir / "4242" / "comm").write_text("bash\n", encoding="utf-8")
-        self.assertTrue(watcher.poll_once(proc_root=proc_dir))
-        self.assertFalse(gm._active)
+            (proc_dir / "4242" / "comm").write_text("bash\n", encoding="utf-8")
+            self.assertTrue(watcher.poll_once(proc_root=proc_dir))
+            self.assertFalse(gm.get_state().enabled)
+            self.assertFalse(watcher.get_status()["game_mode_active"])
 
-        status = watcher.set_enabled(False)
-        self.assertFalse(status["enabled"])
+            status = watcher.set_enabled(False)
+            self.assertFalse(status["enabled"])
 
     def test_daemon_routes_and_bluetooth_parse_and_file_inspector(self):
         parsed = BluetoothService._parse_device_lines("Device AA:BB:CC:DD:EE:FF Pixel Buds\n")
@@ -145,7 +155,7 @@ class TestExtendedFeatures(unittest.TestCase):
         self.assertFalse(bad_inspect["exists"])
         self.assertIn("error", bad_inspect)
 
-        gm = SimpleNamespace(get_state=lambda: SimpleNamespace(active=False), enable=lambda _g="": True, disable=lambda: True)
+        gm = GameModeService(paths=self.paths)
         daemon = SimpleNamespace(
             memory_service=SimpleNamespace(get_overview=lambda: SimpleNamespace(to_dict=lambda: {"used_mb": 100})),
             wellbeing_tracker=SimpleNamespace(get_summary=lambda _d="": {"total_minutes": 12, "apps": []}),
@@ -155,7 +165,7 @@ class TestExtendedFeatures(unittest.TestCase):
         ipc = FakeIpcServer()
         register_extended_routes(daemon, ipc)
 
-        for route in ("memory.status", "wellbeing.summary", "snapshot.delete", "files.inspect", "gamemode.auto", "audio.cards", "caldav.status"):
+        for route in ("memory.status", "wellbeing.summary", "snapshot.delete", "files.inspect", "gamemode.auto", "audio.cards", "caldav.status", "tasks.tab", "rice.export", "rice.import"):
             self.assertIn(route, ipc.handlers)
 
         self.assertEqual(ipc.handlers["memory.status"]({}), {"used_mb": 100})
@@ -163,6 +173,56 @@ class TestExtendedFeatures(unittest.TestCase):
         self.assertEqual(ipc.handlers["snapshot.delete"]({"id": "7", "config": "root"}), {"success": True, "id": 7, "config": "root"})
         with self.assertRaises(ConfigError):
             ipc.handlers["snapshot.delete"]({"id": "not-an-int"})
+
+        with patch("poly_shell.services.game_mode.SafeRunner.is_available", return_value=False):
+            gm_status = ipc.handlers["gamemode.auto"]({})
+            self.assertIn("enabled", gm_status)
+            self.assertFalse(gm_status["game_mode_active"])
+
+        # Real PrivacyService DTO contract check
+        privacy_report = PrivacyService().audit().to_dict()
+        self.assertIn("apps", privacy_report)
+        if privacy_report["apps"]:
+            self.assertIn("app_name", privacy_report["apps"][0])
+            self.assertIn("has_network", privacy_report["apps"][0])
+
+        # Real task_manager schema contract checks through tasks.tab
+        perf = ipc.handlers["tasks.tab"]({"tab": "performance"})
+        for key in ("cpu_percent", "cpu_model", "memory_used_mb", "memory_total_mb", "memory_percent"):
+            self.assertIn(key, perf)
+        procs = ipc.handlers["tasks.tab"]({"tab": "processes"})
+        if procs:
+            self.assertIn("memory_mb", procs[0])
+            self.assertIn("threads", procs[0])
+
+        # Trust-boundary containment on files.inspect, rice.export, rice.import & widget.updated broadcast
+        sample_file = self.paths.state / "sample.txt"
+        self.paths.state.mkdir(parents=True, exist_ok=True)
+        sample_file.write_text("hello", encoding="utf-8")
+        rice_out = self.paths.state / "demo.alpora-rice"
+        with patch("poly_shell.core.daemon_routes.Paths.current", return_value=self.paths):
+            inspected = ipc.handlers["files.inspect"]({"path": str(sample_file)})
+            self.assertTrue(inspected["exists"])
+            for forbidden in ("/", "/etc/passwd", str(self.paths.state / "../etc/passwd"), None):
+                with self.assertRaises(ConfigError):
+                    ipc.handlers["files.inspect"]({"path": forbidden})
+
+            exported = ipc.handlers["rice.export"]({"output": str(rice_out), "name": "Demo"})
+            self.assertTrue(exported["success"])
+            imported = ipc.handlers["rice.import"]({"file": str(rice_out), "apply": False})
+            self.assertEqual(imported["status"], "preview")
+            with self.assertRaises(ConfigError):
+                ipc.handlers["rice.export"]({"output": "/etc/evil.alpora-rice"})
+            with self.assertRaises(ConfigError):
+                ipc.handlers["rice.import"]({"file": "/etc/passwd"})
+            with self.assertRaises(ConfigError):
+                ipc.handlers["rice.import"]({"file": None})
+            with self.assertRaises(ConfigError):
+                ipc.handlers["widget.install"]({"path": "/etc/passwd"})
+
+            created_w = ipc.handlers["widget.create"]({"id": "ipc-test-w", "name": "IPC Test"})
+            self.assertTrue(created_w["success"])
+            self.assertTrue(any(e.event == "widget.updated" for e in ipc.events))
 
 
 if __name__ == "__main__":

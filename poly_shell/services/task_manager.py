@@ -104,6 +104,7 @@ def get_processes(sort_by: str = "cpu", limit: int = 80) -> list[dict[str, Any]]
             status_label = STATE_LABELS.get(state_code, state_code)
             utime = int(rest[11])
             stime = int(rest[12])
+            num_threads = int(rest[17])
             starttime = int(rest[19])
             rss_pages = int(rest[21])
 
@@ -131,6 +132,7 @@ def get_processes(sort_by: str = "cpu", limit: int = 80) -> list[dict[str, Any]]
                 "memory_mb": mem_mb,
                 "memory_percent": mem_pct,
                 "cpu_percent": cpu_pct,
+                "threads": num_threads,
                 "cmdline": f"[{name}]",
             })
         except (OSError, ValueError, IndexError):

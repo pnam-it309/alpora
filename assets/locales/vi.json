@@ -1081,6 +1081,7 @@
   "day.caldav_username": "Tên đăng nhập",
   "day.caldav_password": "Mật khẩu (lưu trong keyring)",
   "day.caldav_saved": "Đã lưu thông tin CalDAV",
+  "day.caldav_allow_insecure_http": "Cho phép HTTP không mã hóa (chỉ máy chủ nội bộ)",
   "day.wellbeing_today": "Thời gian dùng máy hôm nay: {minutes} phút",
   "gamemode.auto_label": "Tự động Game Mode (theo dõi tiến trình)",
   "gamemode.hud_label": "Lớp phủ Gaming HUD gọn",
