@@ -81,7 +81,7 @@ ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.preferredHeight: 45
-                onClicked: ThemeState.applyTheme(modelData.id)
+                onClicked: ThemeState.request("apply", {id: modelData.id, colorsFromWallpaper: ThemeState.automatic})
 
                 background: Rectangle {
                     radius: 8

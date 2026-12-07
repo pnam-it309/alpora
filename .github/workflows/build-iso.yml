@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout ALPORA repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 1. Maximize free build space on runner
         run: |
@@ -48,7 +48,7 @@ jobs:
           echo "release_tag=${version_tag}" >> "$GITHUB_OUTPUT"
 
       - name: 2.5. Cache Arch Pacman Packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: /tmp/pacman-pkg-cache
           key: pacman-cache-${{ hashFiles('packaging/iso/packages.x86_64') }}
@@ -92,7 +92,7 @@ jobs:
           cat sha256sums.txt
 
       - name: 5. Upload ISO Artifact (14-day retention)
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: alpora-os-live-iso
           path: |
@@ -102,7 +102,7 @@ jobs:
 
       - name: 6. Publish ISO to GitHub Release
         if: github.event_name == 'release' || inputs.upload_release == true
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.release_tag }}
           files: |

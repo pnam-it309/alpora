@@ -51,7 +51,7 @@ Scope {
             color: Session.background
             border.width: 1; border.color: Glass.tint(Session.accent, 0.35)
             clip: true
-            MouseArea { anchors.fill: parent; onClicked: mouse.accepted = true }
+            MouseArea { anchors.fill: parent; onClicked: event => { event.accepted = true } }
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 22; spacing: 13
                 RowLayout {

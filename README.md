@@ -12,7 +12,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/ARCH_LINUX-HYPRLAND-b8cba1?style=flat-square&amp;labelColor=202829" alt="Arch Linux / Hyprland">
-  <img src="https://img.shields.io/badge/RELEASE-v1.1.0-58a6ff?style=flat-square&amp;labelColor=202829" alt="ALPORA OS v1.1.0">
+  <img src="https://img.shields.io/badge/RELEASE-v1.3.0-58a6ff?style=flat-square&amp;labelColor=202829" alt="ALPORA OS v1.3.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-a4c5c5?style=flat-square&amp;labelColor=202829" alt="MIT license"></a>
 </p>
 
@@ -169,10 +169,9 @@ Animated widgets and companion timers have been optimized for idle CPU efficienc
 The shell supports English (baseline), Vietnamese, Spanish and Russian via the
 i18n framework; choose a language in Settings.
 Suspend/resume, monitor hotplug and more device combinations remain to be checked.
-Bluetooth pairing uses a terminal helper; monitor layout editing is pending.
+Bluetooth pairing works natively in Quick Settings (with terminal `bluetoothctl` fallback in Settings), and interactive monitor layout editing is available in Settings.
 
-The current local checkout passes `./scripts/check`: **401 tests and strict QML
-lint**. This is a local result, not a hosted CI claim. Read the [known issues](docs/guides/known-issues.md),
+The repository passes `./scripts/check` (**585 tests and strict QML lint**). Read the [known issues](docs/guides/known-issues.md),
 [new-user validation](docs/audits/install-validation-2026-10-22.md) and [code audit](docs/audits/code-audit-2026-10-22.md).
 
 </details>

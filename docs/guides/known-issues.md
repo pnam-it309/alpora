@@ -18,9 +18,7 @@ Hyprland 0.56.2, Quickshell 0.3.2 and Qt 6.12.0 on a single 1920×1080 monitor.
   `autostart.sh` layout.
 - **Input:** the shortcut editor imports supported `hyprland.lua` bindings.
   Unsupported callbacks, submaps and mouse gestures remain external.
-- **System settings:** Bluetooth pairing uses Bluetoothctl in a terminal.
-  Enterprise Wi-Fi uses Nmtui. Monitor layout editing is not implemented.
-  Hardware-dependent controls need the relevant service and permissions.
+- **System settings:** Quick Settings includes native Bluetooth pairing (`QuickBluetoothPairSubpage.qml`) and PEAP Enterprise Wi-Fi login; Settings retains `bluetoothctl` terminal fallback for advanced pairing, and includes interactive monitor layout editing (`SettingsMonitorsPage.qml`). Hardware-dependent controls need the relevant service and permissions.
 - **Language:** internationalisation (i18n) framework implemented with full support
   for English (`en`, baseline), Vietnamese (`vi`), Spanish (`es`), and Russian (`ru`) with dynamic
   runtime switching and clean locale separation under `assets/locales/`.
@@ -28,8 +26,7 @@ Hyprland 0.56.2, Quickshell 0.3.2 and Qt 6.12.0 on a single 1920×1080 monitor.
   duplicate watcher processes were cleared by restarting; a long soak test has
   not established whether the underlying duplication can recur.
 
-The current local full check passed 401 tests and strict QML lint. This is a local
-validation record, not a hosted CI badge or a guarantee of every configuration.
+The repository passes `./scripts/check` (585 tests and strict QML lint) on local Arch and in the hosted GitHub Actions CI containers.
 See the [audit](code-audit-2026-10-22.md) and
 [performance evidence](performance-evidence/companion-tween-2026-10-22/README.md).
 

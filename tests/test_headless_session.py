@@ -82,6 +82,17 @@ class TestHeadlessSession(unittest.TestCase):
             text = (root / rel).read_text(encoding="utf-8")
             self.assertIn('Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")', text, f"Missing Hyprland env guard in {rel}")
 
+        welcome_themes = (root / "shell/welcome/WelcomeThemesTab.qml").read_text(encoding="utf-8")
+        self.assertNotIn("ThemeState.applyTheme(", welcome_themes)
+        self.assertIn('ThemeState.request("apply"', welcome_themes)
+
+        welcome_qml = (root / "shell/welcome.qml").read_text(encoding="utf-8")
+        self.assertNotIn("welcomeWindow.close()", welcome_qml)
+
+        quick_settings = (root / "shell/panels/QuickSettings.qml").read_text(encoding="utf-8")
+        self.assertIn('"gamemode"', quick_settings)
+        self.assertIn('"bluetooth-pair"', quick_settings)
+
     @patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-headless-0"})
     @patch("poly_shell.cli.runtime_check", return_value="Quickshell 0.3.2")
     @patch(

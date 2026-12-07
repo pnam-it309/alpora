@@ -1,14 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
-import "../logic/StatusLogic.js" as StatusLogic
 import "../theme" as PolyTheme
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Networking
 
 // qmllint disable uncreatable-type
 PanelWindow {
@@ -100,7 +98,7 @@ PanelWindow {
         function startMotionTrace(): void { body.startTrace(); }
         function stopMotionTrace(): string { return JSON.stringify(body.finishTrace()); }
         function navigate(page: string): bool {
-            if (!popup.opened || !["main", "wifi", "bluetooth", "output", "input", "settings", "power", "nightlight", "dnd", "profiles", "airplane", "hotspot", "password"].includes(page)) return false;
+            if (!popup.opened || !["main", "wifi", "bluetooth", "bluetooth-pair", "output", "input", "settings", "power", "nightlight", "dnd", "profiles", "airplane", "hotspot", "password", "gamemode"].includes(page)) return false;
             BarState.expandQuick(); popup.page = page; return true;
         }
     }

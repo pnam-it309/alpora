@@ -4,7 +4,6 @@ import ".."
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
-import "../theme" as PolyTheme
 
 Item {
     id: root
