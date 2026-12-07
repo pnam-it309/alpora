@@ -1,15 +1,15 @@
-"""Monitor layout management and persistence service for Hyprland."""
+"""Monitor layout management and persistence service for Hyprland, Sway, and Niri."""
+
 from __future__ import annotations
 
 import logging
 import os
 import re
-from pathlib import Path
 from typing import Any
 
 from ..adapters import GenericWlrootsAdapter, HyprlandAdapter, get_compositor_adapter
 from ..adapters.base import SafeRunner
-from ..core.state import ROOT, ConfigError, Paths, atomic_json
+from ..core.state import ConfigError, Paths, atomic_json
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +143,28 @@ class MonitorService:
                 persisted.append(str(sway_out))
             except OSError as exc:
                 logger.warning("Failed to write %s: %s", sway_out, exc)
+
+        if os.environ.get("NIRI_SOCKET") or "niri" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
+            niri_dir = self.paths.config.parent / "niri"
+            niri_out = niri_dir / "outputs.kdl"
+            try:
+                niri_dir.mkdir(parents=True, exist_ok=True)
+                lines = ["// ALPORA Monitor Configuration (Auto-generated)\n"]
+                for m in monitors:
+                    if m["disabled"]:
+                        lines.append(f'output "{m["name"]}" {{\n    off\n}}\n')
+                    else:
+                        lines.append(
+                            f'output "{m["name"]}" {{\n'
+                            f'    mode "{m["width"]}x{m["height"]}@{m["refresh_rate"]}"\n'
+                            f"    scale {m['scale']}\n"
+                            f"    position x={m['x']} y={m['y']}\n"
+                            f"}}\n"
+                        )
+                niri_out.write_text("".join(lines), encoding="utf-8")
+                persisted.append(str(niri_out))
+            except OSError as exc:
+                logger.warning("Failed to write %s: %s", niri_out, exc)
         return persisted
 
     def apply_workspace_rules(self, active_monitors: list[dict[str, Any]]) -> list[str]:
@@ -164,11 +186,12 @@ class MonitorService:
         return commands
 
     def persist_configs(self, monitors: list[dict[str, Any]]) -> list[str]:
-        """Write monitor configurations to Lua and Hyprland config files."""
+        """Write monitor configurations to XDG-neutral Hyprland config files."""
         persisted: list[str] = []
+        xdg_config = self.paths.config.parent
 
-        # A. ~/.config/hypr/config/monitors.lua
-        lua_target = Path.home() / ".config/hypr/config/monitors.lua"
+        # A. <XDG_CONFIG_HOME>/hypr/config/monitors.lua
+        lua_target = xdg_config / "hypr" / "config" / "monitors.lua"
         try:
             lua_target.parent.mkdir(parents=True, exist_ok=True)
             lua_lines = ["-- ALPORA Monitor Configuration (Auto-generated)\n"]
@@ -177,22 +200,21 @@ class MonitorService:
                     lua_lines.append(f'hl.monitor({{ output = "{m["name"]}", mode = "disable" }})\n')
                 else:
                     lua_lines.append(
-                        f'hl.monitor({{\n'
+                        f"hl.monitor({{\n"
                         f'  output = "{m["name"]}",\n'
                         f'  mode = "{m["width"]}x{m["height"]}@{m["refresh_rate"]}Hz",\n'
                         f'  position = "{m["x"]}x{m["y"]}",\n'
-                        f'  scale = {m["scale"]},\n'
-                        f'}})\n'
+                        f"  scale = {m['scale']},\n"
+                        f"}})\n"
                     )
             lua_target.write_text("".join(lua_lines), encoding="utf-8")
             persisted.append(str(lua_target))
         except OSError as exc:
             logger.warning("Failed to write monitors.lua: %s", exc)
 
-        # B. dotfiles/hypr/.config/hypr/hyprland.conf & ~/.config/hypr/hyprland.conf
+        # B. <XDG_CONFIG_HOME>/hypr/hyprland.conf (only if present in user's XDG config)
         conf_targets = [
-            ROOT / "dotfiles/hypr/.config/hypr/hyprland.conf",
-            Path.home() / ".config/hypr/hyprland.conf",
+            xdg_config / "hypr" / "hyprland.conf",
         ]
         conf_monitor_lines = []
         for m in monitors:

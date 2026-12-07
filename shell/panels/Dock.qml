@@ -23,7 +23,7 @@ PanelWindow {
     WlrLayershell.namespace: "poly-shell-dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    readonly property var monitor: modelData ? Hyprland.monitorFor(modelData) : null
+    readonly property var monitor: WindowTracker.isHyprland && modelData ? Hyprland.monitorFor(modelData) : null
     readonly property bool fullscreen: !!monitor && !!monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen
     readonly property bool launcherActive: BarState.selection.name === "launcher" && BarState.selection.origin === "dock"
         && !!modelData && BarState.selection.screen === modelData.name
@@ -232,12 +232,12 @@ PanelWindow {
                     required property var modelData
                     width: windows.width; height: 45; padding: 8
                     hoverEnabled: true; focusPolicy: Qt.NoFocus
-                    Accessible.name: modelData.title + ", " + I18n.tr("dock.workspace_prefix") + modelData.workspace.name
+                    Accessible.name: modelData.title + ", " + I18n.tr("dock.workspace_prefix") + (modelData.workspace ? modelData.workspace.name : String(modelData.workspace_id || 0))
                     background: Rectangle { radius: Math.min(9, Session.visual.panelRadius); color: PolyTheme.Theme.withAlpha(Session.accent, windowButton.hovered ? 0.18 : windowButton.modelData.active ? 0.09 : 0) }
                     contentItem: Column {
                         spacing: 3
                         Text { width: parent.width; text: windowButton.modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight; color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 11 }
-                        Text { width: parent.width; text: I18n.tr("dock.workspace_prefix") + windowButton.modelData.workspace.name + (windowButton.modelData.active ? " · " + I18n.tr("dock.active_indicator") : ""); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 9 }
+                        Text { width: parent.width; text: I18n.tr("dock.workspace_prefix") + (windowButton.modelData.workspace ? windowButton.modelData.workspace.name : String(windowButton.modelData.workspace_id || 0)) + (windowButton.modelData.active ? " · " + I18n.tr("dock.active_indicator") : ""); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 9 }
                     }
                     onClicked: { DockState.focus(modelData); dock.contextId = ""; }
                 }

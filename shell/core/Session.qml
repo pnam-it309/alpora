@@ -93,7 +93,7 @@ Singleton {
         : !batteryPowered ? I18n.tr("power.plugged_idle")
         : I18n.tr("power.battery")
     readonly property string batteryDescription: (batteryPresent ? Math.round(battery.percentage * 100) + "% · " : "") + batteryStatus
-    readonly property int focusedWorkspace: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0
+    readonly property int focusedWorkspace: WindowTracker.focusedWorkspaceId
     readonly property bool quickSettingsOpen: BarState.selection.name === "quick-settings"
     readonly property string quickSettingsScreen: quickSettingsOpen ? BarState.selection.screen : ""
     readonly property var networkDevices: Networking.devices

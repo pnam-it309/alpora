@@ -83,7 +83,8 @@ Scope {
             function finishDrag(): void {
                 const client = dragClient, target = dragTarget;
                 dragClient = null; dragTarget = 0; OverviewState.dragging = false;
-                if (client && target && client.workspace.id !== target) OverviewState.run("move", target, client.address);
+                const wsId = client ? (client.workspace ? client.workspace.id : (client.workspace_id || 0)) : 0;
+                if (client && target && wsId !== target) OverviewState.run("move", target, client.address);
             }
             function cancelDrag(): void { dragClient = null; dragTarget = 0; OverviewState.dragging = false; }
             Keys.onPressed: event => {
@@ -353,7 +354,7 @@ Scope {
                                     Text {
                                         anchors.centerIn: parent; width: parent.width - 12
                                         visible: !capture.hasContent
-                                        text: preview.modelData.class || I18n.tr("overview.window"); elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                                        text: preview.modelData.class || preview.modelData.class_name || preview.modelData.appId || I18n.tr("overview.window"); elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                                         color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 12
                                     }
                                     Rectangle {

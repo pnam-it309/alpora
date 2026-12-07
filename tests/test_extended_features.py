@@ -88,7 +88,13 @@ class TestExtendedFeatures(unittest.TestCase):
 
             with self.assertRaises(ConfigError):
                 connect_wifi(
-                    {"ssid": "CorpTLS", "identity": "alice", "eapMethod": "ttls", "password": "x", "caCert": str(self.root / "missing.pem")},
+                    {
+                        "ssid": "CorpTLS",
+                        "identity": "alice",
+                        "eapMethod": "ttls",
+                        "password": "x",
+                        "caCert": str(self.root / "missing.pem"),
+                    },
                     run_command=fake_cmd,
                 )
 
@@ -159,18 +165,33 @@ class TestExtendedFeatures(unittest.TestCase):
         daemon = SimpleNamespace(
             memory_service=SimpleNamespace(get_overview=lambda: SimpleNamespace(to_dict=lambda: {"used_mb": 100})),
             wellbeing_tracker=SimpleNamespace(get_summary=lambda _d="": {"total_minutes": 12, "apps": []}),
-            snapshot_service=SimpleNamespace(delete_snapshot=lambda sid, cfg: {"success": True, "id": sid, "config": cfg}),
+            snapshot_service=SimpleNamespace(
+                delete_snapshot=lambda sid, cfg: {"success": True, "id": sid, "config": cfg}
+            ),
             game_watcher=GameWatcher(gm, paths=self.paths),
         )
         ipc = FakeIpcServer()
         register_extended_routes(daemon, ipc)
 
-        for route in ("memory.status", "wellbeing.summary", "snapshot.delete", "files.inspect", "gamemode.auto", "audio.cards", "caldav.status", "tasks.tab", "rice.export", "rice.import"):
+        for route in (
+            "memory.status",
+            "wellbeing.summary",
+            "snapshot.delete",
+            "files.inspect",
+            "gamemode.auto",
+            "audio.cards",
+            "caldav.status",
+            "tasks.tab",
+            "rice.export",
+            "rice.import",
+        ):
             self.assertIn(route, ipc.handlers)
 
         self.assertEqual(ipc.handlers["memory.status"]({}), {"used_mb": 100})
         self.assertEqual(ipc.handlers["wellbeing.summary"]({}), {"total_minutes": 12, "apps": []})
-        self.assertEqual(ipc.handlers["snapshot.delete"]({"id": "7", "config": "root"}), {"success": True, "id": 7, "config": "root"})
+        self.assertEqual(
+            ipc.handlers["snapshot.delete"]({"id": "7", "config": "root"}), {"success": True, "id": 7, "config": "root"}
+        )
         with self.assertRaises(ConfigError):
             ipc.handlers["snapshot.delete"]({"id": "not-an-int"})
 
@@ -223,6 +244,61 @@ class TestExtendedFeatures(unittest.TestCase):
             created_w = ipc.handlers["widget.create"]({"id": "ipc-test-w", "name": "IPC Test"})
             self.assertTrue(created_w["success"])
             self.assertTrue(any(e.event == "widget.updated" for e in ipc.events))
+
+    def test_workspace_focus_filtered_from_wellbeing_and_qml_hal_contract(self):
+        from unittest.mock import MagicMock
+
+        from poly_shell.core.daemon import PolyShellDaemon
+
+        self.assertEqual(_extract_app_class("workspace_focus", "2"), "")
+        self.assertEqual(_extract_app_class("niri_window_focus", "kitty"), "kitty")
+        self.assertEqual(_extract_app_class("niri_window_focus", ""), "")
+
+        daemon = PolyShellDaemon(socket_path=self.root / "daemon.sock")
+        try:
+            daemon.wellbeing_tracker = MagicMock()
+            daemon.ipc_server = FakeIpcServer()
+
+            daemon._handle_compositor_event("workspace_focus", "2")
+            daemon.wellbeing_tracker.record_switch.assert_not_called()
+            self.assertEqual(daemon.ipc_server.events[-1].event, "workspace_focus")
+
+            daemon._handle_compositor_event("niri_window_focus", "org.mozilla.firefox")
+            daemon.wellbeing_tracker.record_switch.assert_called_once_with("org.mozilla.firefox")
+        finally:
+            daemon.clipboard_service.stop()
+
+        root_dir = Path(__file__).resolve().parents[1]
+        window_tracker = (root_dir / "shell" / "core" / "WindowTracker.qml").read_text(encoding="utf-8")
+        self.assertIn("IpcClient", window_tracker)
+        self.assertIn("compositor.workspaces", window_tracker)
+        self.assertIn("compositor.clients", window_tracker)
+        self.assertIn("compositor.monitors", window_tracker)
+        self.assertIn("onEventReceived", window_tracker)
+
+        top_bar = (root_dir / "shell" / "panels" / "TopBar.qml").read_text(encoding="utf-8")
+        self.assertIn("WindowTracker.activeWorkspaceForScreen", top_bar)
+        self.assertIn("WindowTracker.isWorkspaceOccupied", top_bar)
+        self.assertIn("WindowTracker.isHyprland && bar.activePanel === appLauncher", top_bar)
+
+        overview = (root_dir / "shell" / "core" / "OverviewState.qml").read_text(encoding="utf-8")
+        self.assertIn("WindowTracker.compositorWorkspaces", overview)
+        self.assertIn("IpcClient", overview)
+        self.assertIn("compositor.clients", overview)
+
+        running_apps = (root_dir / "shell" / "widgets" / "DesktopRunningApps.qml").read_text(encoding="utf-8")
+        self.assertIn("WindowTracker.close", running_apps)
+        self.assertIn("onSocketConnectedChanged", running_apps)
+
+        self.assertIn("workspace: {id: wsId, name: wsName}", window_tracker)
+        self.assertIn("focusedClientTitle", window_tracker)
+        dock_qml = (root_dir / "shell" / "panels" / "Dock.qml").read_text(encoding="utf-8")
+        self.assertIn("modelData.workspace ? modelData.workspace.name", dock_qml)
+        display_state = (root_dir / "shell" / "core" / "DisplayProjectState.qml").read_text(encoding="utf-8")
+        self.assertIn('WindowTracker.compositor === "sway"', display_state)
+        self.assertIn('WindowTracker.compositor === "niri"', display_state)
+        desktop_widgets = (root_dir / "shell" / "widgets" / "DesktopWidgets.qml").read_text(encoding="utf-8")
+        self.assertIn("compositor.clients", desktop_widgets)
 
 
 if __name__ == "__main__":

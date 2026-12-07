@@ -26,8 +26,8 @@ PanelWindow {
     WlrLayershell.namespace: "poly-shell"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
-    readonly property var monitor: Hyprland.monitorFor(screen)
-    readonly property int activeWorkspace: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
+    readonly property var monitor: WindowTracker.isHyprland ? Hyprland.monitorFor(screen) : null
+    readonly property int activeWorkspace: WindowTracker.activeWorkspaceForScreen(bar.modelData ? bar.modelData.name : "")
     readonly property bool compact: width < 960
 
     Behavior on color {
@@ -69,7 +69,7 @@ PanelWindow {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.leftMargin: 8
-            text: Session.error ? I18n.tr("bar.error_prefix") + Session.error : (Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "Poly Shell")
+            text: Session.error ? I18n.tr("bar.error_prefix") + Session.error : (WindowTracker.focusedClientTitle || "Poly Shell")
             color: Session.error ? PolyTheme.Theme.color("#f1aa9b") : Session.muted
             font.family: Session.settings.bar ? Session.settings.bar.fontFamily : "Noto Sans"
             font.pixelSize: Session.settings.bar ? Session.settings.bar.fontSize : 13

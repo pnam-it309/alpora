@@ -4,14 +4,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 
 ShellRoot {
     id: root
     // Shared shell state and IPC endpoints live in this root.
     function focusedScreen(): string {
-        const monitor = WindowTracker.isHyprland ? Hyprland.focusedMonitor : null;
-        return monitor ? monitor.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
+        return WindowTracker.focusedMonitorName;
     }
 
     function markReady(): void {
@@ -135,9 +133,7 @@ ShellRoot {
         function focusWorkspace(workspace: int): void { Session.focusWorkspace(workspace); }
         function toggleQuickSettings(): void { Session.toggleQuickSettings(root.focusedScreen()); }
         function toggleLauncher(): void {
-            const monitor = Hyprland.focusedMonitor;
-            const screen = monitor ? monitor.name : Quickshell.screens[0].name;
-            BarState.toggle("launcher", screen);
+            BarState.toggle("launcher", root.focusedScreen());
         }
         function launcherStatus(): string {
             return JSON.stringify({ open: BarState.popup === "launcher", screen: BarState.popupScreen, count: AppCatalog.entries.length, cachedIcons: Object.keys(AppCatalog.iconFiles).length, favorites: AppCatalog.pinnedIds, error: AppCatalog.error });

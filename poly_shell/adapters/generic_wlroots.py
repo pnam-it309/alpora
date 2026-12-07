@@ -1,14 +1,15 @@
 """Generic wlroots and Sway compositor communication adapter."""
+
 from __future__ import annotations
 
 import json
 import os
-import subprocess
 from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
 from .base import SafeRunner
 from .compositor_base import BaseCompositorAdapter
+from .wlroots_events import stream_wlroots_events
 
 
 class GenericWlrootsAdapter(BaseCompositorAdapter):
@@ -57,14 +58,19 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                 current_idx = item.get("current_mode")
                 mode = modes[current_idx] if isinstance(current_idx, int) and 0 <= current_idx < len(modes) else {}
                 logical = item.get("logical") or {}
-                monitors.append({
-                    "id": item.get("id", idx),
-                    "name": item.get("name", "Unknown"),
-                    "width": logical.get("width", mode.get("width", 1920)),
-                    "height": logical.get("height", mode.get("height", 1080)),
-                    "refreshRate": float(mode.get("refresh_rate", 60000)) / 1000.0,
-                    "focused": bool(item.get("focused", False)),
-                })
+                monitors.append(
+                    {
+                        "id": item.get("id", idx),
+                        "name": item.get("name", "Unknown"),
+                        "width": logical.get("width", mode.get("width", 1920)),
+                        "height": logical.get("height", mode.get("height", 1080)),
+                        "refreshRate": float(mode.get("refresh_rate", 60000)) / 1000.0,
+                        "x": int(logical.get("x", 0)),
+                        "y": int(logical.get("y", 0)),
+                        "scale": float(logical.get("scale", 1.0)),
+                        "focused": bool(item.get("focused", False)),
+                    }
+                )
             return monitors
         except (ValueError, TypeError):
             return []
@@ -85,14 +91,16 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                     continue
                 modes = item.get("modes") or []
                 current = next((m for m in modes if isinstance(m, dict) and m.get("current")), {})
-                monitors.append({
-                    "id": idx,
-                    "name": item.get("name", "Unknown"),
-                    "width": current.get("width", 1920),
-                    "height": current.get("height", 1080),
-                    "refreshRate": float(current.get("refresh", 60.0)),
-                    "focused": bool(item.get("enabled", True)) and idx == 0,
-                })
+                monitors.append(
+                    {
+                        "id": idx,
+                        "name": item.get("name", "Unknown"),
+                        "width": current.get("width", 1920),
+                        "height": current.get("height", 1080),
+                        "refreshRate": float(current.get("refresh", 60.0)),
+                        "focused": bool(item.get("enabled", True)) and idx == 0,
+                    }
+                )
             return monitors
         except (ValueError, TypeError):
             return []
@@ -118,14 +126,23 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                 return []
             monitors = []
             for item in parsed:
-                monitors.append({
-                    "id": item.get("id", 0),
-                    "name": item.get("name", "Unknown"),
-                    "width": item.get("current_mode", {}).get("width", 1920),
-                    "height": item.get("current_mode", {}).get("height", 1080),
-                    "refreshRate": float(item.get("current_mode", {}).get("refresh", 60000)) / 1000.0,
-                    "focused": bool(item.get("focused", False)),
-                })
+                if not isinstance(item, dict):
+                    continue
+                rect = item.get("rect") or {}
+                mode = item.get("current_mode") or {}
+                monitors.append(
+                    {
+                        "id": item.get("id", 0),
+                        "name": item.get("name", "Unknown"),
+                        "width": mode.get("width", rect.get("width", 1920)),
+                        "height": mode.get("height", rect.get("height", 1080)),
+                        "refreshRate": float(mode.get("refresh", 60000)) / 1000.0,
+                        "x": int(rect.get("x", 0)),
+                        "y": int(rect.get("y", 0)),
+                        "scale": float(item.get("scale", 1.0)),
+                        "focused": bool(item.get("focused", False)),
+                    }
+                )
             return monitors
         except (ValueError, TypeError):
             return []
@@ -156,13 +173,15 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                 return []
             workspaces = []
             for item in parsed:
-                workspaces.append({
-                    "id": item.get("num", item.get("id", 1)),
-                    "name": item.get("name", str(item.get("num", 1))),
-                    "monitor": item.get("output", ""),
-                    "active": bool(item.get("focused", False)),
-                    "urgent": bool(item.get("urgent", False)),
-                })
+                workspaces.append(
+                    {
+                        "id": item.get("num", item.get("id", 1)),
+                        "name": item.get("name", str(item.get("num", 1))),
+                        "monitor": item.get("output", ""),
+                        "active": bool(item.get("focused", False)),
+                        "urgent": bool(item.get("urgent", False)),
+                    }
+                )
             return workspaces
         except (ValueError, TypeError):
             return []
@@ -214,25 +233,56 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             tree = json.loads(output)
             windows: list[dict[str, Any]] = []
 
-            def _walk(node: dict[str, Any]) -> None:
+            def _walk(node: dict[str, Any], workspace_id: int = 0) -> None:
+                current_ws = workspace_id
+                if node.get("type") == "workspace":
+                    raw_ws = node.get("num")
+                    if raw_ws is None:
+                        raw_ws = node.get("id")
+                    if isinstance(raw_ws, int):
+                        current_ws = raw_ws
                 if node.get("type") in ("con", "floating_con") and node.get("name"):
-                    windows.append({
+                    ws_id = node.get("workspace_id")
+                    entry: dict[str, Any] = {
                         "address": str(node.get("id", "")),
                         "title": node.get("name", ""),
                         "class_name": node.get("app_id") or node.get("window_properties", {}).get("class", ""),
-                        "workspace_id": node.get("workspace_id", 0),
+                        "workspace_id": ws_id if ws_id is not None else current_ws,
                         "floating": node.get("type") == "floating_con",
                         "focused": bool(node.get("focused", False)),
-                    })
+                        "pid": int(node.get("pid") or 0),
+                    }
+                    rect = node.get("rect") or {}
+                    if isinstance(rect, dict) and rect.get("width") and rect.get("height"):
+                        entry["at"] = [int(rect.get("x", 0)), int(rect.get("y", 0))]
+                        entry["size"] = [int(rect.get("width", 0)), int(rect.get("height", 0))]
+                    windows.append(entry)
                 for child in node.get("nodes", []) + node.get("floating_nodes", []):
                     if isinstance(child, dict):
-                        _walk(child)
+                        _walk(child, current_ws)
 
             if isinstance(tree, dict):
                 _walk(tree)
             return windows
         except (ValueError, TypeError):
             return []
+
+    @classmethod
+    def _niri_workspace_index_map(cls) -> dict[Any, int]:
+        output = cls._niri_msg(["-j", "workspaces"])
+        if not output:
+            return {}
+        try:
+            parsed = json.loads(output)
+            if not isinstance(parsed, list):
+                return {}
+            mapping: dict[Any, int] = {}
+            for item in parsed:
+                if isinstance(item, dict) and "id" in item and "idx" in item:
+                    mapping[item["id"]] = int(item["idx"])
+            return mapping
+        except (ValueError, TypeError):
+            return {}
 
     @classmethod
     def _clients_from_niri(cls) -> list[dict[str, Any]]:
@@ -243,14 +293,18 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             parsed = json.loads(output)
             if not isinstance(parsed, list):
                 return []
+            if not parsed:
+                return []
+            ws_map = cls._niri_workspace_index_map()
             return [
                 {
                     "address": str(item.get("id", "")),
                     "title": item.get("title", ""),
                     "class_name": item.get("app_id", ""),
-                    "workspace_id": item.get("workspace_id", 0),
+                    "workspace_id": ws_map.get(item.get("workspace_id"), item.get("workspace_id", 0)),
                     "floating": bool(item.get("is_floating", False)),
                     "focused": bool(item.get("is_focused", False)),
+                    "pid": int(item.get("pid") or 0),
                 }
                 for item in parsed
                 if isinstance(item, dict)
@@ -265,11 +319,15 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             "swaymsg": cls._clients_from_sway,
             "niri": cls._clients_from_niri,
         }
+        pinned_niri = bool(os.environ.get("NIRI_SOCKET"))
+        pinned_sway = bool(os.environ.get("SWAYSOCK"))
         for backend in cls._backend_order():
             handler = handlers.get(backend)
             if handler is not None and SafeRunner.is_available(backend):
                 clients = handler()
                 if clients:
+                    return clients
+                if (backend == "niri" and pinned_niri) or (backend == "swaymsg" and pinned_sway):
                     return clients
         return []
 
@@ -307,7 +365,18 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                     args = (
                         ["output", name, "disable"]
                         if m.get("disabled")
-                        else ["output", name, "enable", "mode", mode, "pos", str(m["x"]), str(m["y"]), "scale", str(m["scale"])]
+                        else [
+                            "output",
+                            name,
+                            "enable",
+                            "mode",
+                            mode,
+                            "pos",
+                            str(m["x"]),
+                            str(m["y"]),
+                            "scale",
+                            str(m["scale"]),
+                        ]
                     )
                     cls.swaymsg(args, timeout=3.0)
                     executed.append("swaymsg " + " ".join(args))
@@ -328,7 +397,18 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                     args = (
                         ["wlr-randr", "--output", name, "--off"]
                         if m.get("disabled")
-                        else ["wlr-randr", "--output", name, "--on", "--mode", f"{m['width']}x{m['height']}@{m['refresh_rate']}", "--pos", f"{m['x']},{m['y']}", "--scale", str(m["scale"])]
+                        else [
+                            "wlr-randr",
+                            "--output",
+                            name,
+                            "--on",
+                            "--mode",
+                            f"{m['width']}x{m['height']}@{m['refresh_rate']}",
+                            "--pos",
+                            f"{m['x']},{m['y']}",
+                            "--scale",
+                            str(m["scale"]),
+                        ]
                     )
                     SafeRunner.run(args, timeout=3.0)
                     executed.append(" ".join(args))
@@ -341,73 +421,8 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
         stop_check: Callable[[], bool] | None = None,
     ) -> Generator[tuple[str, str], None, None]:
         """Yield compositor events from Sway IPC subscribe or Niri JSON event-stream."""
-        for backend in cls._backend_order():
-            if backend == "swaymsg" and SafeRunner.is_available("swaymsg") and (
-                os.environ.get("SWAYSOCK") or "sway" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
-            ):
-                proc = subprocess.Popen(
-                    ["swaymsg", "-t", "subscribe", "-m", '["window","workspace","output"]'],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                )
-                try:
-                    for line in (proc.stdout or ()):
-                        if stop_check and stop_check():
-                            break
-                        raw = line.strip()
-                        if not raw:
-                            continue
-                        try:
-                            payload = json.loads(raw)
-                        except ValueError:
-                            continue
-                        change = str(payload.get("change", ""))
-                        if "container" in payload:
-                            c = payload.get("container") or {}
-                            app = str(c.get("app_id") or (c.get("window_properties") or {}).get("class") or c.get("name") or "")
-                            if change == "focus":
-                                yield ("window_focus", app)
-                            else:
-                                yield (f"window_{change}", app)
-                        elif "current" in payload and payload.get("current"):
-                            yield (f"workspace_{change}", str(payload["current"].get("name", "")))
-                        else:
-                            yield (f"sway_{change}", raw)
-                finally:
-                    proc.terminate()
-                    proc.wait(timeout=2)
-                return
-            if backend == "niri" and SafeRunner.is_available("niri") and (
-                os.environ.get("NIRI_SOCKET") or "niri" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
-            ):
-                proc = subprocess.Popen(
-                    ["niri", "msg", "-j", "event-stream"],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                )
-                try:
-                    for line in (proc.stdout or ()):
-                        if stop_check and stop_check():
-                            break
-                        raw = line.strip()
-                        if not raw:
-                            continue
-                        try:
-                            payload = json.loads(raw)
-                        except ValueError:
-                            continue
-                        if isinstance(payload, dict) and payload:
-                            ev_name, ev_data = next(iter(payload.items()))
-                            if ev_name == "WindowFocusChanged":
-                                yield ("niri_window_focus", str((ev_data or {}).get("id", "")))
-                            elif ev_name in ("WindowOpenedOrChanged", "WindowClosed"):
-                                win = (ev_data or {}).get("window") or {}
-                                yield (ev_name, str(win.get("app_id") or win.get("title") or ""))
-                            else:
-                                yield (ev_name, raw)
-                finally:
-                    proc.terminate()
-                    proc.wait(timeout=2)
-                return
+        yield from stream_wlroots_events(
+            cls._backend_order(),
+            cls._clients_from_niri,
+            stop_check=stop_check,
+        )
