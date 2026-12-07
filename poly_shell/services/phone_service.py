@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import stat
 import threading
 import time
 from pathlib import Path
@@ -141,7 +142,12 @@ class PhoneService(BaseService):
                 raise ConfigError(f"Refusing to send system file: {file_path}")
         allowed_roots = [Path.home().resolve(), self.paths.state.resolve(), self.paths.config.resolve()]
         cfg_parent = self.paths.config.parent.resolve()
-        if cfg_parent not in (Path("/"), Path("/tmp"), Path("/var"), Path("/etc")):
+        # Exclude system directories and world-writable temp roots (e.g. mode 0o1777).
+        try:
+            is_world_writable = bool(cfg_parent.exists() and (cfg_parent.stat().st_mode & stat.S_IWOTH))
+        except OSError:
+            is_world_writable = True
+        if cfg_parent not in (Path("/"), Path("/var"), Path("/etc")) and not is_world_writable:
             allowed_roots.append(cfg_parent)
         for env_key in ("XDG_DOCUMENTS_DIR", "XDG_DOWNLOAD_DIR", "XDG_PICTURES_DIR", "XDG_VIDEOS_DIR"):
             val = os.environ.get(env_key, "").strip()

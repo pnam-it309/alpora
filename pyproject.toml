@@ -33,8 +33,8 @@ target-version = "py310"
 line-length = 120
 
 [tool.ruff.lint]
-# Pin default Ruff rule families explicitly so CI (0.9.x) and newer local Ruff versions run identically.
-select = ["E4", "E7", "E9", "F"]
+# Pin default Ruff rule families + Bandit security checks so local pre-push catches Sonar/CI security issues early.
+select = ["E4", "E7", "E9", "F", "S"]
 ignore = [
     "BLE001",   # Intentional catch-all boundaries in daemon/IPC/best-effort hardware probes
     "E701",     # Compact one-line guards/tests in legacy modules kept under the 500-line file budget
@@ -42,6 +42,17 @@ ignore = [
     "PLW1509",  # preexec_fn used intentionally in single-threaded clipboard watcher
     "PLW1510",  # subprocess.run callers inspect returncode explicitly
     "S110",     # Best-effort cleanup/probe fallbacks
+    "S603",     # Subprocesses always pass explicit argument lists without shell=True
+    "S607",     # System utilities resolve via PATH in user/Nix/Arch environments
     "SIM117",   # Nested with-statements in tests for readability
     "TRY004",   # ConfigError/ValueError used uniformly for validation contracts
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"poly_shell/services/caldav_sync.py" = ["S310"]
+"poly_shell/services/update_service.py" = ["S310"]
+"poly_shell/system/lock_media.py" = ["S310"]
+"poly_shell/system/widgets.py" = ["S310"]
+"poly_shell/system/wine_apps.py" = ["S310"]
+"poly_shell/theming/desktop_assets.py" = ["S310"]

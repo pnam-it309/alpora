@@ -74,8 +74,10 @@ class StorageServiceTests(unittest.TestCase):
             self.assertFalse(self.service.move_directory_library(str(src_dir), "")["success"])
             self.assertFalse(self.service.move_directory_library(str(src_dir) + "\x00", str(dst_parent))["success"])
 
-            # Protected $HOME, /, and system paths as source
-            for protected in (str(Path.home()), "/", "/etc", "/etc/ssl", "/usr", "/bin", "/var", "/boot", "/dev", "/proc", "/sys", "/run"):
+            # Protected $HOME, /, system paths, and world-writable temp directories as source
+            for protected in (str(Path.home()), "/", "/etc", "/etc/ssl", "/usr", "/bin", "/var", "/boot", "/dev", "/proc", "/sys", "/run", "/tmp", "/var/tmp"):
+                if not Path(protected).exists() and protected in ("/tmp", "/var/tmp"):
+                    continue
                 res = self.service.move_directory_library(protected, str(dst_parent))
                 self.assertFalse(res["success"], f"Expected rejection for {protected}")
 

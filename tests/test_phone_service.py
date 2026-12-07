@@ -118,6 +118,13 @@ class PhoneServiceTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             self.service.share_clipboard("clip\x00evil", "dev_pixel")
 
+        world_tmp = Path("/tmp")
+        if world_tmp.is_dir():
+            tmp_paths = Paths(world_tmp / "cfg", world_tmp / "state", world_tmp / "rt")
+            tmp_svc = PhoneService(paths=tmp_paths)
+            with self.assertRaises(ConfigError):
+                tmp_svc._validate_send_path(world_tmp / "outside.txt")
+
 
 if __name__ == "__main__":
     unittest.main()

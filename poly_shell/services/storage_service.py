@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,6 @@ logger = logging.getLogger(__name__)
 _PROTECTED_EXACT_DIRS = (
     "/",
     "/home",
-    "/tmp",
     "/mnt",
     "/media",
     "/opt",
@@ -267,6 +267,11 @@ class StorageService(BaseService):
                 return True
             if home_resolved.is_relative_to(candidate):
                 return True
+            try:
+                if candidate.exists() and (candidate.stat().st_mode & stat.S_IWOTH):
+                    return True
+            except OSError:
+                pass
             for exact_dir in _PROTECTED_EXACT_DIRS:
                 exact_path = Path(exact_dir)
                 if candidate == exact_path:
