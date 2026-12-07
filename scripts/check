@@ -34,6 +34,11 @@ for qml_source in "${all_qmls[@]}"; do
         qml_sources+=("$qml_source")
     fi
 done
-# Arch's optional Quickshell native modules are not always loadable by qmllint;
-# retain those import diagnostics without letting toolchain-only warnings fail CI.
-"$qml_linter" --max-warnings 0 --import info -i shell/qmldir -i shell/theme/qmldir -I /usr/lib/qt6/qml -I shell "${qml_sources[@]}"
+# Arch's optional Quickshell native modules are absent inside headless CI containers;
+# suppress [unqualified] only when Quickshell QML modules are not installed locally,
+# keeping missing-property, layout-positioning, uncreatable-type, and id-shadows-member strict.
+extra_lint_flags=()
+if [[ ! -d /usr/lib/qt6/qml/Quickshell ]]; then
+    extra_lint_flags+=(--unqualified info)
+fi
+"$qml_linter" --max-warnings 0 --import info "${extra_lint_flags[@]}" -i shell/qmldir -i shell/theme/qmldir -I /usr/lib/qt6/qml -I shell "${qml_sources[@]}"
