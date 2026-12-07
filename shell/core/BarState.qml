@@ -157,13 +157,13 @@ Singleton {
         if (!modeReader.running) modeReader.running = true;
     }
     function refreshLayout(): void {
-        if (!keyboardReader.running) keyboardReader.running = true;
+        if (WindowTracker.isHyprland && !keyboardReader.running) keyboardReader.running = true;
         if (!fcitxReader.running) fcitxReader.running = true;
     }
     property int keyboardCodeCount: 1
     function nextLayout(): void {
         if (!layoutWriter.running) {
-            if (keyboardCodeCount > 1 && keyboardName.length) {
+            if (WindowTracker.isHyprland && keyboardCodeCount > 1 && keyboardName.length) {
                 layoutWriter.command = ["hyprctl", "switchxkblayout", keyboardName, "next"];
             } else {
                 layoutWriter.command = ["fcitx5-remote", "-t"];
@@ -187,6 +187,7 @@ Singleton {
     }
     Connections {
         target: Hyprland
+        enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
             if (["activelayout", "deviceadded", "deviceremoved"].includes(event.name)) layoutDebounce.restart();
         }

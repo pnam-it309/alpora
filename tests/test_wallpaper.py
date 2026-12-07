@@ -1,11 +1,11 @@
-from pathlib import Path
-from types import SimpleNamespace
 import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from poly_shell.desktop import wallpaper
-from poly_shell.state import ConfigError, Paths, ROOT, atomic_json, read_object
+from poly_shell.state import ROOT, ConfigError, Paths, atomic_json, read_object
 
 
 class WallpaperTests(unittest.TestCase):
@@ -45,8 +45,10 @@ class WallpaperTests(unittest.TestCase):
         args = next(c for c in self.calls if c[0] == 'systemd-run')
         self.assertEqual(args[-5:], ['swaybg', '-i', str(self.image), '-m', 'fill'])
         self.assertIn('--user', args)
+        self.assertIn('--slice=session.slice', args)
         self.assertIn('--collect', args)
         self.assertIn('--service-type=exec', args)
+        self.assertIn('PartOf=graphical-session.target', args)
         self.assertTrue(any(arg.startswith('--unit=poly-shell-wallpaper-') for arg in args))
         self.assertNotIn('--scope', args)
         self.assertEqual(read_object(self.paths.config / 'wallpaper.json')['image'], str(self.image))

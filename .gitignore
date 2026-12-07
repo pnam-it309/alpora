@@ -88,3 +88,6 @@ icon-theme.cache
 
 # Fcitx5 runtime caches
 **/fcitx5/conf/cached_layouts
+
+# Graphify knowledge graph artifacts
+graphify-out/

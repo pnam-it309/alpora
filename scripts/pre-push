@@ -8,41 +8,63 @@ cd "$ROOT_DIR"
 echo "⚡ [ALPORA Pre-Push Gate] Validating repository health..."
 
 # 1. File size budget (< 500 lines)
-echo "  [1/4] Checking file line budgets (<= 500 lines)..."
-python3 tests/test_file_budget.py >/dev/null || {
+echo "  [1/6] Checking file line budgets (<= 500 lines)..."
+python3 tests/test_file_budget.py || {
     echo "❌ [FAILED] File line budget check violated. Run 'python3 tests/test_file_budget.py' for details." >&2
     exit 1
 }
 
 # 2. Internationalization (i18n) key synchronization
-echo "  [2/4] Verifying i18n locale keys across en, vi, es, ru..."
-python3 -m unittest tests/test_i18n.py >/dev/null 2>&1 || {
+echo "  [2/6] Verifying i18n locale keys across en, vi, es, ru..."
+python3 -m unittest tests/test_i18n.py || {
     echo "❌ [FAILED] i18n dictionary mismatch. Run 'python3 -m unittest tests/test_i18n.py' for details." >&2
     exit 1
 }
 
 # 3. Python bytecode compilation & syntax
-echo "  [3/4] Validating Python compilation & syntax..."
-python3 -m compileall -q poly_shell tests >/dev/null || {
+echo "  [3/6] Validating Python compilation & syntax..."
+python3 -m compileall -q poly_shell tests || {
     echo "❌ [FAILED] Python compilation error detected." >&2
     exit 1
 }
 
-# 4. Strict QML linting on modified QML files
-echo "  [4/4] Linting changed QML files..."
+# 4. Python lint (Ruff) when installed
+if command -v ruff >/dev/null 2>&1; then
+    echo "  [4/6] Running Ruff lint..."
+    ruff check poly_shell/ tests/ || {
+        echo "❌ [FAILED] Ruff lint failed." >&2
+        exit 1
+    }
+fi
+
+# 5. C IPC client compile check when compiler is installed
+if command -v cc >/dev/null 2>&1; then
+    echo "  [5/6] Validating C fast IPC client..."
+    cc -std=c11 -O2 -Wall -Wextra -Werror -fsyntax-only poly_shell/core/fast_ipc_client.c || {
+        echo "❌ [FAILED] fast_ipc_client.c compile check failed." >&2
+        exit 1
+    }
+fi
+
+# 6. Strict QML linting on modified and untracked QML files
+echo "  [6/6] Linting changed QML files..."
 QMLLINT="${QMLLINT:-/usr/lib/qt6/bin/qmllint}"
 if [[ -x "$QMLLINT" ]]; then
-    # Find modified or staged QML files
-    CHANGED_QMLS=$(git diff --name-only HEAD 2>/dev/null | grep -E '\.qml$' || true)
+    CHANGED_QMLS=$(
+        {
+            git diff --name-only HEAD 2>/dev/null || true
+            git ls-files --others --exclude-standard 2>/dev/null || true
+        } | grep -E '\.qml$' | sort -u || true
+    )
     if [[ -n "$CHANGED_QMLS" ]]; then
-        for qml in $CHANGED_QMLS; do
+        while IFS= read -r qml; do
             if [[ -f "$qml" && "$qml" != "shell/core/NativeShortcut.qml" ]]; then
                 "$QMLLINT" -I shell "$qml" >/dev/null || {
                     echo "❌ [FAILED] qmllint failed on $qml" >&2
                     exit 1
                 }
             fi
-        done
+        done <<< "$CHANGED_QMLS"
     fi
 fi
 

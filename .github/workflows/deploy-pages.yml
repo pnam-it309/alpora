@@ -3,6 +3,13 @@ name: Deploy ALPORA Website to GitHub Pages
 on:
   push:
     branches: ["main"]
+    paths:
+      - 'shell/demos/web/**'
+      - 'assets/fonts/**'
+      - 'assets/wallpapers/**'
+      - 'assets/icons/**'
+      - 'docs/media/**'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ALPORA repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -39,7 +46,7 @@ jobs:
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: '_site'
 
@@ -53,4 +60,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

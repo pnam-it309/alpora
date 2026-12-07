@@ -36,7 +36,7 @@ prove its service, permissions or hardware are available. `install` creates:
 - `~/.local/bin/poly-shell` — command symlink.
 - `~/.local/bin/alpora-fetch` — live system-card command symlink.
 - `${XDG_CONFIG_HOME:-~/.config}/quickshell/poly-shell` — QML configuration link.
-- A user `poly-shell.service` unit and a settings desktop entry.
+- A user `poly-shell.service` unit (assigned to `session.slice`) and a settings desktop entry.
 
 Unrelated files at these paths are preserved; installation refuses conflicts.
 Stop the foreground run with `Ctrl+C` before trying the managed service.
@@ -110,8 +110,11 @@ Once a remote repository is configured, pull updates without discarding local ed
 
 ```sh
 git pull --ff-only
+~/.local/bin/poly-shell install
 ~/.local/bin/poly-shell restart
 ```
+
+`poly-shell install` upgrades an unmodified `poly-shell.service` unit from a previous release (for example, to move the shell into `session.slice`) while still refusing hand-edited units; `poly-shell restart` runs `daemon-reload` before stopping so the updated unit applies cleanly.
 
 Read release notes before updating. A moving checkout is a development preview;
 versioned release instructions will accompany published releases.

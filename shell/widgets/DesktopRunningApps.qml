@@ -186,6 +186,9 @@ DesktopWidgetCard {
         return appCount + (appCount === 1 ? " app" : " apps") + " · " + windowCount + (windowCount === 1 ? " window" : " windows");
     }
     function refresh(): void {
+        if (!WindowTracker.isHyprland) {
+            root.clients = []; root.refreshProcesses(); return;
+        }
         if (Hyprland.toplevels && Hyprland.toplevels.values && Hyprland.toplevels.values.length > 0) {
             root.clients = Hyprland.toplevels.values.map(t => t.lastIpcObject).filter(c => !!c);
             root.errorText = "";
@@ -235,7 +238,7 @@ DesktopWidgetCard {
         processReader.running = true;
     }
     function closeWindow(address: string): void {
-        if (!/^0x[0-9a-fA-F]+$/.test(String(address || ""))) return;
+        if (!WindowTracker.isHyprland || !/^0x[0-9a-fA-F]+$/.test(String(address || ""))) return;
         errorText = "";
         Hyprland.dispatch(Hyprland.usingLua
             ? 'hl.dsp.window.close({window="address:' + address + '"})'
@@ -270,6 +273,7 @@ DesktopWidgetCard {
 
     Connections {
         target: Hyprland
+        enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
             if (/^(openwindow|closewindow|movewindow|activewindow|workspace|focusedmon|windowtitle|windowtitlev2|configreloaded)/.test(event.name))
                 refreshDebounce.restart();

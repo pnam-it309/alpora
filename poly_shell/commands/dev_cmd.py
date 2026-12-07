@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Optional
 
-from ..services.dev_toolbox import DevToolboxService, CURATED_CATALOG
+from ..services.dev_toolbox import CURATED_CATALOG, DevToolboxService
 from ..services.storage_service import _format_bytes
 
 
@@ -90,7 +89,7 @@ def handle_dev(args: argparse.Namespace) -> int:
 
         if not doc["in_path"]:
             _safe_print("\nCách kích hoạt vào shell của bạn:")
-            _safe_print(f"  Thêm vào ~/.bashrc hoặc ~/.zshrc:")
+            _safe_print("  Thêm vào ~/.bashrc hoặc ~/.zshrc:")
             _safe_print(f"    {doc['export_command']}")
         else:
             _safe_print("\n[OK] Môi trường CLI của bạn đạt trạng thái tối ưu nhất!")

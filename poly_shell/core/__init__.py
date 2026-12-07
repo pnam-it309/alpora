@@ -1,6 +1,6 @@
 """Core domain infrastructure and services."""
-from .service import BaseService, ServiceRegistry
-from .ipc_server import IPCServer
 from .daemon import PolyShellDaemon
+from .ipc_server import IPCServer
+from .service import BaseService, ServiceRegistry
 
-__all__ = ["BaseService", "ServiceRegistry", "IPCServer", "PolyShellDaemon"]
+__all__ = ["BaseService", "IPCServer", "PolyShellDaemon", "ServiceRegistry"]

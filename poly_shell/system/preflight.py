@@ -1,9 +1,7 @@
 """Pre-flight environment inspector for tester readiness and triage."""
 from __future__ import annotations
 
-import json
 import os
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Any

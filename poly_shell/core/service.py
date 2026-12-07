@@ -1,7 +1,8 @@
 """Lifecycle-managed service interface and registry."""
-from abc import ABC, abstractmethod
 import logging
-from typing import Any, Dict, Optional
+from abc import ABC, abstractmethod
+from typing import Optional
+
 from ..contracts.base import BaseDTO
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ class ServiceRegistry:
     _instance: Optional["ServiceRegistry"] = None
 
     def __init__(self):
-        self._services: Dict[str, BaseService] = {}
+        self._services: dict[str, BaseService] = {}
 
     @classmethod
     def get_instance(cls) -> "ServiceRegistry":
@@ -55,18 +56,24 @@ class ServiceRegistry:
             cls._instance = cls()
         return cls._instance
 
+    @classmethod
+    def reset_instance(cls) -> None:
+        if cls._instance is not None:
+            cls._instance.shutdown_all()
+            cls._instance = None
+
     def register(self, service: BaseService) -> None:
         if service.name in self._services:
             logger.warning("Overwriting registered service: %s", service.name)
         self._services[service.name] = service
 
-    def get(self, name: str) -> Optional[BaseService]:
+    def get(self, name: str) -> BaseService | None:
         return self._services.get(name)
 
-    def all(self) -> Dict[str, BaseService]:
+    def all(self) -> dict[str, BaseService]:
         return dict(self._services)
 
-    def health_report(self) -> Dict[str, bool]:
+    def health_report(self) -> dict[str, bool]:
         report = {}
         for name, s in self._services.items():
             try:

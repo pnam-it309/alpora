@@ -1,14 +1,16 @@
 """Unit tests for Unix Domain Socket IPC Server, Zero-Fork RPC, and Event Bus."""
 import json
-from pathlib import Path
+import os
 import socket
+import stat
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
-from poly_shell.core.ipc_server import IPCServer
-from poly_shell.core.daemon import PolyShellDaemon
 from poly_shell.contracts.base import ShellEventEnvelope
+from poly_shell.core.daemon import PolyShellDaemon
+from poly_shell.core.ipc_server import IPCServer
 
 
 class TestIpcSocketBus(unittest.TestCase):
@@ -136,6 +138,52 @@ class TestIpcSocketBus(unittest.TestCase):
 
         time.sleep(0.05)
         self.assertEqual(self.server.client_count, 0)
+
+    def test_hardens_parent_dir_and_socket_permissions_and_rejects_symlinks(self):
+        """IPCServer.start tightens parent dir to 0o700, sets socket 0o600, and handles symlinks safely."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            parent = base / "runtime_sub"
+            parent.mkdir(mode=0o755)
+            os.chmod(parent, 0o755)
+
+            # 1. Pre-existing valid symlink at socket_path must be unlinked without touching target
+            target_file = base / "keep_me.txt"
+            target_file.write_text("intact", encoding="utf-8")
+            sock_path = parent / "ipc.sock"
+            sock_path.symlink_to(target_file)
+
+            srv = IPCServer(socket_path=sock_path)
+            srv.start()
+            try:
+                self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o700)
+                self.assertEqual(stat.S_IMODE(sock_path.lstat().st_mode), 0o600)
+                self.assertFalse(sock_path.is_symlink())
+                self.assertEqual(target_file.read_text(encoding="utf-8"), "intact")
+            finally:
+                srv.stop()
+
+            # 2. Broken symlink at socket_path must also be cleaned up
+            sock_path.symlink_to(base / "does_not_exist")
+            srv2 = IPCServer(socket_path=sock_path)
+            srv2.start()
+            srv2.stop()
+
+            # 3. Symlinked parent directory must be rejected
+            sym_parent = base / "sym_parent"
+            sym_parent.symlink_to(parent)
+            srv3 = IPCServer(socket_path=sym_parent / "ipc.sock")
+            with self.assertRaises(PermissionError):
+                srv3.start()
+
+            # 4. stop() must not unlink a non-socket file that replaced socket_path
+            srv4 = IPCServer(socket_path=sock_path)
+            srv4.start()
+            sock_path.unlink()
+            sock_path.write_text("replaced", encoding="utf-8")
+            srv4.stop()
+            self.assertTrue(sock_path.exists())
+            self.assertEqual(sock_path.read_text(encoding="utf-8"), "replaced")
 
 
 class TestDaemonSocketIntegration(unittest.TestCase):

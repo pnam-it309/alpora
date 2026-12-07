@@ -82,6 +82,7 @@ ColumnLayout {
                         Text { Layout.fillWidth: true; text: Qt.formatDateTime(root.selectedDate, "yyyy-MM-dd") === Qt.formatDateTime(ClockState.date, "yyyy-MM-dd") ? I18n.tr("day.today") : root.selectedDate.toLocaleDateString(I18n.qtLocale, "d MMMM"); color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 12 }
                         BarButton { symbol: "download"; hint: I18n.tr("day.import_ics"); implicitWidth: 24; implicitHeight: 24; onClicked: DayState.importIcs("") }
                         BarButton { symbol: "share"; hint: I18n.tr("day.export_ics"); implicitWidth: 24; implicitHeight: 24; onClicked: DayState.exportIcs("") }
+                        BarButton { symbol: "refresh"; hint: I18n.tr("day.sync_caldav"); implicitWidth: 24; implicitHeight: 24; onClicked: DayState.syncCaldav() }
                         BarButton { symbol: "plus"; hint: I18n.tr("day.add_event"); implicitWidth: 24; implicitHeight: 24; onClicked: root.add("event") }
                     }
                     ScrollView {
@@ -200,7 +201,7 @@ ColumnLayout {
                                 else {
                                     BarState.close();
                                     if (modelData.action === "terminal") Session.launch("terminal");
-                                    else Quickshell.execDetached(["xdg-open", Quickshell.env("HOME")]);
+                                    else Session.launchCommand("", ["xdg-open", Quickshell.env("HOME")]);
                                 }
                             }
                         }

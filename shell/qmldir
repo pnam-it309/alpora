@@ -141,6 +141,7 @@ QuickGameModeSubpage 1.0 panels/QuickGameModeSubpage.qml
 QuickAirplaneSubpage 1.0 panels/QuickAirplaneSubpage.qml
 QuickPowerActionsSubpage 1.0 panels/QuickPowerActionsSubpage.qml
 QuickPasswordSubpage 1.0 panels/QuickPasswordSubpage.qml
+QuickBluetoothPairSubpage 1.0 panels/QuickBluetoothPairSubpage.qml
 QuickSettings 1.0 panels/QuickSettings.qml
 QuickSettingsSubpages 1.0 panels/QuickSettingsSubpages.qml
 ScreenshotOverlay 1.0 panels/ScreenshotOverlay.qml

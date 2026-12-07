@@ -1,11 +1,11 @@
-from copy import deepcopy
 import tempfile
-from pathlib import Path
 import unittest
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
-from poly_shell.state import Paths, ConfigError, atomic_json, update_session
-from poly_shell.widgets import DEFAULTS, values_for, widgets_control, weather, search
+from poly_shell.state import ConfigError, Paths, atomic_json, update_session
+from poly_shell.widgets import DEFAULTS, search, values_for, weather, widgets_control
 
 
 class WidgetTests(unittest.TestCase):

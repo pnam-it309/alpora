@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from .base import SafeRunner
 from .compositor_base import BaseCompositorAdapter
@@ -14,11 +15,15 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
 
     @classmethod
     def is_available(cls) -> bool:
-        """Check if swaymsg or wlr-randr is available and session matches."""
+        """Check if swaymsg, niri, or wlr-randr is available and session matches."""
         current_desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
         if "sway" in current_desktop or "wlroots" in current_desktop or "niri" in current_desktop:
             return True
-        return SafeRunner.is_available("swaymsg")
+        return (
+            SafeRunner.is_available("swaymsg")
+            or SafeRunner.is_available("niri")
+            or SafeRunner.is_available("wlr-randr")
+        )
 
     @classmethod
     def swaymsg(cls, args: Sequence[str], timeout: float = 3.0, check: bool = False) -> str:
@@ -28,10 +33,81 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
         return proc.stdout.strip()
 
     @classmethod
-    def get_monitors(cls) -> list[dict[str, Any]]:
-        """Return list of active displays via swaymsg -t get_outputs."""
-        if not SafeRunner.is_available("swaymsg"):
+    def _niri_msg(cls, args: Sequence[str], timeout: float = 3.0) -> str:
+        """Execute a niri msg command."""
+        proc = SafeRunner.run(["niri", "msg", *args], timeout=timeout, check=False)
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+
+    @classmethod
+    def _monitors_from_niri(cls) -> list[dict[str, Any]]:
+        output = cls._niri_msg(["-j", "outputs"])
+        if not output:
             return []
+        try:
+            parsed = json.loads(output)
+            items = list(parsed.values()) if isinstance(parsed, dict) else parsed
+            if not isinstance(items, list):
+                return []
+            monitors = []
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                modes = item.get("modes") or []
+                current_idx = item.get("current_mode")
+                mode = modes[current_idx] if isinstance(current_idx, int) and 0 <= current_idx < len(modes) else {}
+                logical = item.get("logical") or {}
+                monitors.append({
+                    "id": item.get("id", idx),
+                    "name": item.get("name", "Unknown"),
+                    "width": logical.get("width", mode.get("width", 1920)),
+                    "height": logical.get("height", mode.get("height", 1080)),
+                    "refreshRate": float(mode.get("refresh_rate", 60000)) / 1000.0,
+                    "focused": bool(item.get("focused", False)),
+                })
+            return monitors
+        except (ValueError, TypeError):
+            return []
+
+    @classmethod
+    def _monitors_from_wlr_randr(cls) -> list[dict[str, Any]]:
+        proc = SafeRunner.run(["wlr-randr", "--json"], timeout=3.0, check=False)
+        output = proc.stdout.strip() if proc.returncode == 0 else ""
+        if not output:
+            return []
+        try:
+            parsed = json.loads(output)
+            if not isinstance(parsed, list):
+                return []
+            monitors = []
+            for idx, item in enumerate(parsed):
+                if not isinstance(item, dict):
+                    continue
+                modes = item.get("modes") or []
+                current = next((m for m in modes if isinstance(m, dict) and m.get("current")), {})
+                monitors.append({
+                    "id": idx,
+                    "name": item.get("name", "Unknown"),
+                    "width": current.get("width", 1920),
+                    "height": current.get("height", 1080),
+                    "refreshRate": float(current.get("refresh", 60.0)),
+                    "focused": bool(item.get("enabled", True)) and idx == 0,
+                })
+            return monitors
+        except (ValueError, TypeError):
+            return []
+
+    @classmethod
+    def _backend_order(cls) -> list[str]:
+        """Order compositor backends using active session hints before falling back."""
+        current_desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+        if os.environ.get("NIRI_SOCKET") or "niri" in current_desktop:
+            return ["niri", "swaymsg", "wlr-randr"]
+        if os.environ.get("SWAYSOCK") or "sway" in current_desktop:
+            return ["swaymsg", "niri", "wlr-randr"]
+        return ["swaymsg", "niri", "wlr-randr"]
+
+    @classmethod
+    def _monitors_from_sway(cls) -> list[dict[str, Any]]:
         output = cls.swaymsg(["-t", "get_outputs"], timeout=3.0)
         if not output:
             return []
@@ -54,10 +130,22 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             return []
 
     @classmethod
-    def get_workspaces(cls) -> list[dict[str, Any]]:
-        """Return list of active workspaces via swaymsg -t get_workspaces."""
-        if not SafeRunner.is_available("swaymsg"):
-            return []
+    def get_monitors(cls) -> list[dict[str, Any]]:
+        """Return list of active displays via swaymsg, niri, or wlr-randr."""
+        handlers = {
+            "swaymsg": cls._monitors_from_sway,
+            "niri": cls._monitors_from_niri,
+            "wlr-randr": cls._monitors_from_wlr_randr,
+        }
+        for backend in cls._backend_order():
+            if SafeRunner.is_available(backend):
+                monitors = handlers[backend]()
+                if monitors:
+                    return monitors
+        return []
+
+    @classmethod
+    def _workspaces_from_sway(cls) -> list[dict[str, Any]]:
         output = cls.swaymsg(["-t", "get_workspaces"], timeout=3.0)
         if not output:
             return []
@@ -79,10 +167,45 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             return []
 
     @classmethod
-    def get_clients(cls) -> list[dict[str, Any]]:
-        """Return list of open client windows via swaymsg -t get_tree."""
-        if not SafeRunner.is_available("swaymsg"):
+    def _workspaces_from_niri(cls) -> list[dict[str, Any]]:
+        output = cls._niri_msg(["-j", "workspaces"])
+        if not output:
             return []
+        try:
+            parsed = json.loads(output)
+            if not isinstance(parsed, list):
+                return []
+            return [
+                {
+                    "id": item.get("idx", item.get("id", 1)),
+                    "name": item.get("name") or str(item.get("idx", item.get("id", 1))),
+                    "monitor": item.get("output", ""),
+                    "active": bool(item.get("is_focused") or item.get("is_active", False)),
+                    "urgent": bool(item.get("is_urgent", False)),
+                }
+                for item in parsed
+                if isinstance(item, dict)
+            ]
+        except (ValueError, TypeError):
+            return []
+
+    @classmethod
+    def get_workspaces(cls) -> list[dict[str, Any]]:
+        """Return list of active workspaces via swaymsg or niri."""
+        handlers = {
+            "swaymsg": cls._workspaces_from_sway,
+            "niri": cls._workspaces_from_niri,
+        }
+        for backend in cls._backend_order():
+            handler = handlers.get(backend)
+            if handler is not None and SafeRunner.is_available(backend):
+                workspaces = handler()
+                if workspaces:
+                    return workspaces
+        return []
+
+    @classmethod
+    def _clients_from_sway(cls) -> list[dict[str, Any]]:
         output = cls.swaymsg(["-t", "get_tree"], timeout=3.0)
         if not output:
             return []
@@ -111,12 +234,60 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             return []
 
     @classmethod
+    def _clients_from_niri(cls) -> list[dict[str, Any]]:
+        output = cls._niri_msg(["-j", "windows"])
+        if not output:
+            return []
+        try:
+            parsed = json.loads(output)
+            if not isinstance(parsed, list):
+                return []
+            return [
+                {
+                    "address": str(item.get("id", "")),
+                    "title": item.get("title", ""),
+                    "class_name": item.get("app_id", ""),
+                    "workspace_id": item.get("workspace_id", 0),
+                    "floating": bool(item.get("is_floating", False)),
+                    "focused": bool(item.get("is_focused", False)),
+                }
+                for item in parsed
+                if isinstance(item, dict)
+            ]
+        except (ValueError, TypeError):
+            return []
+
+    @classmethod
+    def get_clients(cls) -> list[dict[str, Any]]:
+        """Return list of open client windows via swaymsg or niri."""
+        handlers = {
+            "swaymsg": cls._clients_from_sway,
+            "niri": cls._clients_from_niri,
+        }
+        for backend in cls._backend_order():
+            handler = handlers.get(backend)
+            if handler is not None and SafeRunner.is_available(backend):
+                clients = handler()
+                if clients:
+                    return clients
+        return []
+
+    @classmethod
     def dispatch(cls, command: str, arg: str = "") -> bool:
-        """Call swaymsg dispatcher or generic action."""
-        if not SafeRunner.is_available("swaymsg"):
-            return False
-        cmd = [command]
-        if arg:
-            cmd.append(arg)
-        proc = SafeRunner.run(["swaymsg", *cmd], timeout=3.0)
-        return proc.returncode == 0
+        """Call swaymsg or niri dispatcher."""
+        for backend in cls._backend_order():
+            if backend == "swaymsg" and SafeRunner.is_available("swaymsg"):
+                cmd = [command]
+                if arg:
+                    cmd.append(arg)
+                proc = SafeRunner.run(["swaymsg", *cmd], timeout=3.0)
+                if proc.returncode == 0:
+                    return True
+            elif backend == "niri" and SafeRunner.is_available("niri"):
+                cmd = ["niri", "msg", "action", command]
+                if arg:
+                    cmd.append(arg)
+                proc = SafeRunner.run(cmd, timeout=3.0)
+                if proc.returncode == 0:
+                    return True
+        return False

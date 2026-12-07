@@ -59,7 +59,7 @@ PanelWindow {
     function closePreviewOutside(): void {
         // Native focus changes can deliver leave before enter on another surface.
         // Confirm the pointer once, rather than adding a timed hover delay.
-        if (((opened && (preview || pointerDismissArmed) && !pointerInside) || barWindow.launcherPreviewBlocked) && !pointerCheck.running) pointerCheck.running = true;
+        if (WindowTracker.isHyprland && ((opened && (preview || pointerDismissArmed) && !pointerInside) || barWindow.launcherPreviewBlocked) && !pointerCheck.running) pointerCheck.running = true;
     }
     function confirmPreviewOutside(text: string): void {
         try {
@@ -134,10 +134,10 @@ PanelWindow {
             Quickshell.execDetached(["wl-copy", mathResult]);
             close();
         } else if (isCommand && commandText.length > 0) {
-            Quickshell.execDetached(Session.settings.apps.terminal.concat(["-e", "bash", "-c", commandText + "; echo; read -p 'Press Enter to exit...'"]));
+            Session.launchCommand("", Session.settings.apps.terminal.concat(["-e", "bash", "-c", commandText + "; echo; read -p 'Press Enter to exit...'"]));
             close();
         } else if (isPath && resolvedPath.length > 0) {
-            Quickshell.execDetached(["xdg-open", resolvedPath]);
+            Session.launchCommand("", ["xdg-open", resolvedPath]);
             close();
         } else if (webMatch) {
             const urls = {
@@ -147,7 +147,7 @@ PanelWindow {
                 w: "https://en.wikipedia.org/wiki/Special:Search?search="
             };
             const u = (urls[webEngine] || urls.g) + encodeURIComponent(webTerm);
-            Quickshell.execDetached(["xdg-open", u]);
+            Session.launchCommand("", ["xdg-open", u]);
             close();
         } else if (shown.length) {
             launch(shown[selectedIndex]);
@@ -170,7 +170,7 @@ PanelWindow {
         function stopMotionTrace(): string { return JSON.stringify(frame.finishTrace()); }
     }
     function close(): void { BarState.close(); }
-    function launch(entry: var): void { entry.execute(); close(); }
+    function launch(entry: var): void { Session.launchEntry(entry); close(); }
     function moveSelection(delta: int): void {
         selectedIndex = Math.max(0, Math.min(shown.length - 1, selectedIndex + delta));
         const rowY = Math.floor(selectedIndex / columnCount) * rowHeight;

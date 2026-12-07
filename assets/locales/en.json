@@ -1055,5 +1055,16 @@
   "arcade.fish_than_thoai": "Mythic Dragonfish",
   "arcade.fish_specs": "{weight} kg · {length} cm",
   "arcade.fish_again": "Click anywhere to cast again",
-  "arcade.play_again": "Play Again"
+  "arcade.play_again": "Play Again",
+  "bluetooth.pair_device": "Pair Bluetooth device",
+  "bluetooth.confirm_passkey": "Confirm this passkey matches the device:",
+  "bluetooth.enter_pin": "Enter PIN if required by the device (leave empty for automatic pairing):",
+  "bluetooth.pairing": "Pairing...",
+  "bluetooth.confirm": "Confirm",
+  "bluetooth.pair": "Pair",
+  "bluetooth.scan": "Scan for devices",
+  "bluetooth.scanning": "Scanning for nearby devices...",
+  "bluetooth.no_discovered": "No Bluetooth devices found. Put your device in pairing mode and scan again.",
+  "day.sync_caldav": "Sync CalDAV",
+  "day.caldav_synced": "Planner synchronized with remote CalDAV calendar."
 }

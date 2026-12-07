@@ -1055,5 +1055,16 @@
   "arcade.fish_than_thoai": "Pez dragón mítico",
   "arcade.fish_specs": "{weight} kg · {length} cm",
   "arcade.fish_again": "Haz clic para volver a pescar",
-  "arcade.play_again": "Jugar de nuevo"
+  "arcade.play_again": "Jugar de nuevo",
+  "bluetooth.pair_device": "Emparejar dispositivo Bluetooth",
+  "bluetooth.confirm_passkey": "Confirma que esta clave coincide con el dispositivo:",
+  "bluetooth.enter_pin": "Introduce el PIN si el dispositivo lo solicita (déjalo vacío para emparejar automáticamente):",
+  "bluetooth.pairing": "Emparejando...",
+  "bluetooth.confirm": "Confirmar",
+  "bluetooth.pair": "Emparejar",
+  "bluetooth.scan": "Buscar dispositivos",
+  "bluetooth.scanning": "Buscando dispositivos cercanos...",
+  "bluetooth.no_discovered": "No se encontraron dispositivos Bluetooth. Activa el modo de emparejamiento y vuelve a buscar.",
+  "day.sync_caldav": "Sincronizar CalDAV",
+  "day.caldav_synced": "Agenda sincronizada con el calendario CalDAV remoto."
 }

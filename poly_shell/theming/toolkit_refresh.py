@@ -2,17 +2,19 @@
 import ast
 import hashlib
 import re
+import shutil
 import subprocess
 import time
 
 from ..core.state import ROOT, Paths, atomic_json, read_object, state_lock
+from ..system.systemd import app_unit_name, build_systemd_run_command
 
 
 def schedule(paths):
     if paths.config != Paths.current().config:
         return
     result = subprocess.run([
-        'systemd-run', '--user', '--quiet', '--collect',
+        'systemd-run', '--user', '--slice=background.slice', '--quiet', '--collect',
         '--unit=poly-shell-toolkit-refresh', '--on-active=2s',
         '--timer-property=AccuracySec=100ms', str(ROOT / 'bin/poly-shell'), 'toolkit-refresh',
     ], capture_output=True, timeout=4, check=False)
@@ -68,7 +70,19 @@ def _refresh(paths):
             # Nautilus may return 255 when its remote owner exits before replying.
             subprocess.run(['nautilus', '--quit'], capture_output=True, timeout=5, check=False)
             time.sleep(.3)
-            subprocess.Popen(['nautilus', '--new-window', '--', *locations],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            cmd = ['nautilus', '--new-window', '--', *locations]
+            if shutil.which('systemd-run'):
+                # Move relaunched Nautilus out of the oneshot background unit into app.slice
+                # so systemd does not tear down the window when toolkit-refresh exits.
+                run_cmd = build_systemd_run_command(
+                    app_unit_name('org.gnome.Nautilus'),
+                    cmd,
+                    slice_name='app.slice',
+                    part_of_graphical=True,
+                    exit_type_cgroup=True,
+                )
+                subprocess.run(run_cmd, capture_output=True, timeout=5, check=False)
+            else:
+                subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     atomic_json(marker, {'gtk4': digest})
     return {'refreshed': bool(locations), 'locations': len(locations)}

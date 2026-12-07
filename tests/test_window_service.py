@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 from poly_shell.services.window_service import (
     cascade_floating_windows,
-    get_active_window,
     get_active_workspace,
     get_clients,
     toggle_floating_smart,

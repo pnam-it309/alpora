@@ -1,7 +1,7 @@
 """Unit tests for ALPORA Game Mode and Hoyoverse gaming optimizations."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from poly_shell.adapters.base import SafeRunner

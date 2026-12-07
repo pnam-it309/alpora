@@ -1,9 +1,7 @@
 """Digital Wellbeing: Screen time and application usage tracking for ALPORA."""
-from datetime import date, datetime
-import json
 import logging
-from pathlib import Path
 import time
+from datetime import date
 
 from ..core.state import Paths, atomic_json, read_object
 

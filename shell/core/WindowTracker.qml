@@ -27,7 +27,20 @@ Singleton {
         const desktop = (Quickshell.env("XDG_CURRENT_DESKTOP") || "").toLowerCase();
         if (desktop.includes("sway")) return "sway";
         if (desktop.includes("niri")) return "niri";
-        return "hyprland";
+        if (desktop.includes("hyprland")) return "hyprland";
+        return "generic";
+    }
+    readonly property bool isHyprland: compositor === "hyprland"
+
+    function focusWindowByApp(appClass: string, hyprCommand: string): void {
+        if (compositor === "hyprland") {
+            if (hyprCommand) Hyprland.dispatch(hyprCommand);
+        } else if (compositor === "sway") {
+            Quickshell.execDetached(["swaymsg", "[app_id=\"^" + appClass + "$\"] focus"]);
+        } else if (compositor === "niri") {
+            const group = groups.find(g => g.id === appClass || g.id === appClass + ".desktop");
+            if (group && group.windows.length) focus(group.windows[0]);
+        }
     }
 
     function subscribe(): void {

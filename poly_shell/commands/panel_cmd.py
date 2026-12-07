@@ -1,16 +1,18 @@
 """CLI panel and window activation commands for ALPORA."""
 import os
-from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 try:
     import fcntl
 except ImportError:
     fcntl = None
 
-from ..core.state import ConfigError, ROOT, update_session
+from ..core.state import ROOT, ConfigError, update_session
+from ..system.systemd import build_shell_app_env, build_systemd_run_command
 
 
 def call_shell_ipc(method: str, *args) -> bool:
@@ -104,19 +106,26 @@ def open_welcome(paths, runtime_check_fn=None):
         if subprocess.run(ipc, capture_output=True, text=True, timeout=3).returncode == 0:
             return 0
         update_session(paths)
-        environment = {name: os.environ[name] for name in (
-            "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
-            "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
-            "XDG_DATA_HOME") if os.environ.get(name)}
-        environment.update(
-            POLY_SHELL_ROOT=str(ROOT),
-            POLY_SHELL_STATE=str(paths.session),
-            POLY_SHELL_CTL=str(ROOT / "bin/poly-shell"),
-            POLY_SHELL_ASSETS=str(ROOT / "assets"),
-            PYTHONPATH=f"{ROOT}:{os.environ.get('PYTHONPATH', '')}".rstrip(":"),
-            PATH=f"{ROOT / 'bin'}:{Path.home() / '.local/bin'}:{os.environ.get('PATH', '')}".rstrip(":"),
-        )
-        subprocess.Popen(["quickshell", "--path", str(entry), "--no-duplicate"], env=environment)
+        environment = build_shell_app_env(paths, ROOT)
+        if shutil.which("systemd-run"):
+            cmd = build_systemd_run_command(
+                "poly-shell-welcome",
+                ["quickshell", "--path", str(entry), "--no-duplicate"],
+                slice_name="app.slice",
+                part_of_graphical=True,
+                exit_type_cgroup=True,
+                description="ALPORA Welcome Wizard",
+                env=environment,
+            )
+            subprocess.run(cmd, capture_output=True, text=True, timeout=8.0, check=False)
+        else:
+            env_copy = os.environ.copy()
+            env_copy.update(environment)
+            subprocess.Popen(
+                ["quickshell", "--path", str(entry), "--no-duplicate"],
+                env=env_copy,
+                start_new_session=True,
+            )
         for _ in range(30):
             if subprocess.run(ipc, capture_output=True, text=True, timeout=2).returncode == 0:
                 return 0

@@ -44,9 +44,9 @@ def inventory():
     result=[]
     for name,package,commands,purpose,required in PROGRAMS:
         tools={command:shutil.which(command) for command in commands}
-        result.append(dict(name=name,package=package,tools=tools,purpose=purpose,required=required,
-                           available=all(tools.values())))
+        result.append({'name': name,'package': package,'tools': tools,'purpose': purpose,'required': required,
+                           'available': all(tools.values())})
     pillow=importlib.util.find_spec('PIL') is not None
-    result.append(dict(name='Pillow',package='python-pillow',tools={'PIL':pillow},
-                       purpose='Wallpaper import, palette extraction and Timeline preparation',required=False,available=pillow))
+    result.append({'name': 'Pillow','package': 'python-pillow','tools': {'PIL':pillow},
+                       'purpose': 'Wallpaper import, palette extraction and Timeline preparation','required': False,'available': pillow})
     return result

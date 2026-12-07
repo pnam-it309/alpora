@@ -1,8 +1,6 @@
 """Exercise live theme following in a real PTY without changing the desktop."""
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import select
 import signal
 import struct
@@ -10,6 +8,8 @@ import subprocess
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
+from pathlib import Path
 
 try:
     import fcntl
@@ -89,7 +89,7 @@ class FetchTests(unittest.TestCase):
             self.assertFalse((config.parent.parent / 'state').exists())
 
     def test_termination_restores_terminal(self):
-        with self.terminal() as (master, slave, process, config, original):
+        with self.terminal() as (master, slave, process, _config, original):
             self.wait_for(master, b'Alpine')
             process.send_signal(signal.SIGTERM)
             self.assertEqual(process.wait(timeout=3), 0)

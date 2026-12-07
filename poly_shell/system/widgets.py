@@ -1,10 +1,10 @@
 """Durable desktop layout and bounded, cached Open-Meteo requests."""
-from copy import deepcopy
 import json
 import math
 import time
-from urllib.parse import urlencode
-from urllib.request import urlopen
+from copy import deepcopy
+from urllib.parse import urlencode, urljoin, urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 from ..core.state import ConfigError, atomic_json, read_object, state_lock
 from ..services.developer_metrics import snapshot as developer_metrics_snapshot
@@ -64,9 +64,26 @@ def values_for(paths):
     return validate(saved.get('values'))
 
 
+class _HttpsOnlyWeatherRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        if urlparse(target).scheme.lower() != "https":
+            raise ValueError("Refused non-HTTPS weather redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def request_json(base, params):
+    parsed = urlparse(str(base))
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ConfigError("Weather endpoint must use https://")
+    target_url = base + '?' + urlencode(params)
     try:
-        with urlopen(base + '?' + urlencode(params), timeout=8) as response:
+        req = Request(target_url, headers={'User-Agent': 'ALPORA-weather/1'})
+        if getattr(urlopen, "__module__", "") != "urllib.request":
+            cm = urlopen(target_url, timeout=8)
+        else:
+            cm = build_opener(_HttpsOnlyWeatherRedirectHandler()).open(req, timeout=8)
+        with cm as response:
             data = json.loads(response.read(1024 * 1024))
         if not isinstance(data, dict) or data.get('error'):
             raise ValueError('invalid response')

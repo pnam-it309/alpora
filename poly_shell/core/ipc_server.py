@@ -4,16 +4,19 @@ from __future__ import annotations
 import json
 import logging
 import os
-from pathlib import Path
 import select
 import socket
+import stat
 import threading
 import time
-from typing import Any, Callable, Dict, Optional, Set
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
-from ..contracts.base import ShellEventEnvelope, ResponseDTO
+from ..contracts.base import ResponseDTO, ShellEventEnvelope
 
 logger = logging.getLogger(__name__)
+_UMASK_LOCK = threading.Lock()
 
 
 class IPCServer:
@@ -23,16 +26,18 @@ class IPCServer:
     MAX_REQUEST_BYTES = 1_048_576
     CLIENT_IO_TIMEOUT = 2.0
 
-    def __init__(self, socket_path: Optional[Path] = None):
+    def __init__(self, socket_path: Path | None = None):
         self.socket_path = socket_path
-        self._server_socket: Optional[socket.socket] = None
-        self._clients: Set[socket.socket] = set()
+        self._server_socket: socket.socket | None = None
+        self._wakeup_r: socket.socket | None = None
+        self._wakeup_w: socket.socket | None = None
+        self._clients: set[socket.socket] = set()
         self._clients_lock = threading.Lock()
-        self._client_locks: Dict[socket.socket, threading.Lock] = {}
-        self._handlers: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
+        self._client_locks: dict[socket.socket, threading.Lock] = {}
+        self._handlers: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self._running = False
-        self._thread: Optional[threading.Thread] = None
-        self._port: Optional[int] = None  # Used when falling back to AF_INET on Windows
+        self._thread: threading.Thread | None = None
+        self._port: int | None = None  # Used when falling back to AF_INET on Windows
 
     @property
     def is_running(self) -> bool:
@@ -52,7 +57,7 @@ class IPCServer:
             return str(self.socket_path)
         return ""
 
-    def register_handler(self, action: str, handler: Callable[[Dict[str, Any]], Any]) -> None:
+    def register_handler(self, action: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Register an RPC action handler."""
         self._handlers[action] = handler
 
@@ -62,19 +67,50 @@ class IPCServer:
             return
 
         if hasattr(socket, "AF_UNIX") and self.socket_path is not None:
-            if self.socket_path.exists():
+            parent = self.socket_path.parent
+            parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            parent_stat = os.lstat(parent)
+            if stat.S_ISLNK(parent_stat.st_mode) or not stat.S_ISDIR(parent_stat.st_mode):
+                raise PermissionError(f"Unsafe IPC socket parent directory: {parent}")
+            if hasattr(os, "getuid") and parent_stat.st_uid != os.getuid():
+                raise PermissionError(f"IPC socket parent directory not owned by current user: {parent}")
+            os.chmod(str(parent), 0o700)
+
+            if self.socket_path.is_symlink() or self.socket_path.exists():
                 try:
+                    sock_lstat = os.lstat(self.socket_path)
+                    if stat.S_ISDIR(sock_lstat.st_mode) and not stat.S_ISLNK(sock_lstat.st_mode):
+                        raise IsADirectoryError(f"IPC socket path is a directory: {self.socket_path}")
                     self.socket_path.unlink()
                 except OSError as exc:
                     logger.warning("Failed to remove stale socket %s: %s", self.socket_path, exc)
+                    raise
 
-            self.socket_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             self._server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self._server_socket.bind(str(self.socket_path))
             try:
+                with _UMASK_LOCK:
+                    old_umask = os.umask(0o177)
+                    try:
+                        self._server_socket.bind(str(self.socket_path))
+                    finally:
+                        os.umask(old_umask)
+                sock_stat = os.lstat(self.socket_path)
+                if stat.S_ISLNK(sock_stat.st_mode) or not stat.S_ISSOCK(sock_stat.st_mode):
+                    raise PermissionError(f"Bound IPC path is not a regular socket: {self.socket_path}")
                 os.chmod(str(self.socket_path), 0o600)
-            except OSError:
-                pass
+            except Exception:
+                try:
+                    self._server_socket.close()
+                except OSError:
+                    pass
+                self._server_socket = None
+                try:
+                    sock_lstat = os.lstat(self.socket_path)
+                    if stat.S_ISSOCK(sock_lstat.st_mode):
+                        self.socket_path.unlink()
+                except OSError:
+                    pass
+                raise
         else:
             # Fallback to local TCP loopback (for test environments without AF_UNIX)
             self._server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -82,8 +118,10 @@ class IPCServer:
             self._server_socket.bind(("127.0.0.1", 0))
             self._port = self._server_socket.getsockname()[1]
 
-        self._server_socket.settimeout(2.0)
+        self._server_socket.setblocking(False)
         self._server_socket.listen(10)
+        self._wakeup_r, self._wakeup_w = socket.socketpair()
+        self._wakeup_r.setblocking(False)
         self._running = True
 
         self._thread = threading.Thread(target=self._accept_loop, name="IPCServer-Accept", daemon=True)
@@ -96,8 +134,22 @@ class IPCServer:
             return
 
         self._running = False
+        if self._wakeup_w:
+            try:
+                self._wakeup_w.sendall(b"\x00")
+            except OSError:
+                pass
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
+
+        for sock_attr in ("_wakeup_r", "_wakeup_w"):
+            sock = getattr(self, sock_attr)
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                setattr(self, sock_attr, None)
 
         with self._clients_lock:
             for client in list(self._clients):
@@ -119,9 +171,11 @@ class IPCServer:
                 pass
             self._server_socket = None
 
-        if self.socket_path and self.socket_path.exists():
+        if self.socket_path:
             try:
-                self.socket_path.unlink()
+                sock_lstat = os.lstat(self.socket_path)
+                if stat.S_ISSOCK(sock_lstat.st_mode):
+                    self.socket_path.unlink()
             except OSError:
                 pass
 
@@ -164,6 +218,14 @@ class IPCServer:
     def _accept_loop(self) -> None:
         while self._running and self._server_socket:
             try:
+                watch = [self._server_socket]
+                if self._wakeup_r is not None:
+                    watch.append(self._wakeup_r)
+                readable, _, _ = select.select(watch, [], [], 0.5)
+                if not self._running or (self._wakeup_r is not None and self._wakeup_r in readable):
+                    break
+                if self._server_socket not in readable:
+                    continue
                 client_sock, _ = self._server_socket.accept()
                 with self._clients_lock:
                     if len(self._clients) >= self.MAX_CLIENTS:
@@ -180,7 +242,7 @@ class IPCServer:
                     daemon=True,
                 )
                 worker.start()
-            except socket.timeout:
+            except (TimeoutError, BlockingIOError):
                 continue
             except OSError:
                 if not self._running:
@@ -193,7 +255,7 @@ class IPCServer:
             while self._running:
                 try:
                     data = client_sock.recv(4096)
-                except socket.timeout:
+                except TimeoutError:
                     continue
                 if not data:
                     break
@@ -230,7 +292,7 @@ class IPCServer:
             except OSError:
                 pass
 
-    def _process_request(self, raw_line: str) -> Optional[Dict[str, Any]]:
+    def _process_request(self, raw_line: str) -> dict[str, Any] | None:
         req_id = None
         try:
             req = json.loads(raw_line)

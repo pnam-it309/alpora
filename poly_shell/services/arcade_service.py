@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
 from ..core.state import ConfigError, Paths
+
 
 def _default_arcade_state() -> dict[str, Any]:
     return {
@@ -69,8 +69,7 @@ def save_arcade_data(paths: Paths, data: dict[str, Any]) -> None:
 
 def record_score(paths: Paths, game: str, score: int) -> tuple[bool, int]:
     """Record a score for a game; returns (is_new_high_score, current_high_score)."""
-    if score < 0:
-        score = 0
+    score = max(score, 0)
     data = get_arcade_data(paths)
     current_high = data["high_scores"].get(game, 0)
     is_new = score > current_high

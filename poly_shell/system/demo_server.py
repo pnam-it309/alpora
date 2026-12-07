@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import http.server
 import json
+import logging
 import os
-from pathlib import Path
 import platform
 import socket
 import socketserver
@@ -16,9 +16,44 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from pathlib import Path
 from typing import Any
 
 from ..core.state import ROOT, Paths, read_object, update_session
+
+logger = logging.getLogger(__name__)
+MAX_ACTION_BODY_BYTES = 16_384
+
+
+def _allowed_static_roots() -> tuple[Path, ...]:
+    """Return the resolved directories permitted for static file serving."""
+    return (
+        (ROOT / "shell" / "demos").resolve(),
+        (ROOT / "assets" / "fonts").resolve(),
+        (ROOT / "assets" / "wallpapers").resolve(),
+    )
+
+
+def _is_safe_demo_path(url_path: str) -> bool:
+    """Return True only when url_path points inside allowed demo asset directories without hidden or traversal segments."""
+    decoded = urllib.parse.unquote(url_path)
+    if "\x00" in decoded or "\\" in decoded:
+        return False
+
+    segments = [seg for seg in decoded.split("/") if seg]
+    if not segments:
+        return False
+    if any(seg in (".", "..") or seg.startswith(".") for seg in segments):
+        return False
+
+    allowed_roots = _allowed_static_roots()
+    is_demo = len(segments) >= 2 and segments[0] == "shell" and segments[1] == "demos"
+    is_asset = len(segments) >= 2 and segments[0] == "assets" and segments[1] in ("fonts", "wallpapers")
+    if not (is_demo or is_asset):
+        return False
+    candidate = (ROOT / Path(*segments)).resolve()
+
+    return any(candidate == allowed or candidate.is_relative_to(allowed) for allowed in allowed_roots)
 
 
 def get_system_telemetry(paths: Paths) -> dict[str, Any]:
@@ -122,20 +157,81 @@ def get_available_themes() -> list[dict[str, Any]]:
                 "palette": data.get("palette") or data.get("themePalette") or {},
                 "swatches": data.get("swatches", []),
             })
-        except Exception:
-            continue
+        except (OSError, ValueError) as exc:
+            logger.debug("Skipping unreadable theme %s: %s", theme_file, exc)
     return results
 
 
 class DemoRequestHandler(http.server.SimpleHTTPRequestHandler):
     """Serves the ALPORA demo static assets and REST endpoints."""
 
+    timeout = 5.0
+
     def __init__(self, *args, paths: Paths | None = None, **kwargs):
         self.paths = paths or Paths.current()
-        # Serve from repository root so assets and shell/demos are accessible
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def _bound_port(self) -> int:
+        addr = getattr(self.server, "server_address", ("127.0.0.1", 8080))
+        return int(addr[1]) if len(addr) >= 2 else 8080
+
+    def _allowed_origins(self) -> set[str]:
+        port = self._bound_port()
+        return {
+            f"http://127.0.0.1:{port}",
+            f"http://localhost:{port}",
+        }
+
+    def _is_allowed_host(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            return True
+        port = self._bound_port()
+        return host in {
+            f"127.0.0.1:{port}",
+            f"localhost:{port}",
+            f"[::1]:{port}",
+            "127.0.0.1",
+            "localhost",
+            "[::1]",
+        }
+
+    def _cors_origin(self) -> tuple[str | None, bool]:
+        """Return (origin_header, is_allowed). Missing Origin returns (None, True)."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return None, True
+        cleaned = origin.strip()
+        return (cleaned, cleaned in self._allowed_origins())
+
+    def _is_same_origin_mutation(self) -> bool:
+        if not self._is_allowed_host():
+            return False
+        sec_fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_fetch_site == "cross-site":
+            return False
+        origin, origin_ok = self._cors_origin()
+        if origin is not None:
+            return origin_ok
+        referer = (self.headers.get("Referer") or "").strip()
+        if referer:
+            parsed_ref = urllib.parse.urlparse(referer)
+            ref_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
+            return ref_origin in self._allowed_origins()
+        return True
+
+    def list_directory(self, path: str | os.PathLike[str]):
+        self.send_error(403, "Directory listing is disabled")
+
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
     def do_GET(self):
+        if not self._is_allowed_host():
+            self._send_json({"error": "Forbidden host"}, status=403)
+            return
+
         parsed = urllib.parse.urlparse(self.path)
 
         # Redirect root to shell/demos/web/index.html
@@ -157,22 +253,75 @@ class DemoRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(themes)
             return
 
+        if not _is_safe_demo_path(parsed.path):
+            self.send_error(403, "Forbidden")
+            return
+
         super().do_GET()
+
+    def do_HEAD(self):
+        if not self._is_allowed_host():
+            self.send_error(403, "Forbidden host")
+            return
+
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/", "/index.html", "/demo", "/demo/"):
+            self.send_response(302)
+            self.send_header("Location", "/shell/demos/web/index.html")
+            self.end_headers()
+            return
+
+        if parsed.path in ("/api/state", "/api/themes"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            self.end_headers()
+            return
+
+        if not _is_safe_demo_path(parsed.path):
+            self.send_error(403, "Forbidden")
+            return
+
+        super().do_HEAD()
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/action":
-            content_len = int(self.headers.get("Content-Length", 0))
+            if not self._is_same_origin_mutation():
+                self._send_json({"error": "Forbidden origin"}, status=403)
+                return
+
+            raw_len = self.headers.get("Content-Length", "0")
+            try:
+                content_len = int(raw_len)
+            except ValueError:
+                self._send_json({"error": "Invalid Content-Length"}, status=400)
+                return
+
+            if content_len < 0:
+                self._send_json({"error": "Invalid Content-Length"}, status=400)
+                return
+            if content_len > MAX_ACTION_BODY_BYTES:
+                self._send_json({"error": "Payload too large"}, status=413)
+                return
+
             body = self.rfile.read(content_len) if content_len > 0 else b"{}"
             try:
                 payload = json.loads(body.decode("utf-8"))
-            except ValueError:
+            except (UnicodeDecodeError, ValueError):
                 self._send_json({"error": "Invalid JSON"}, status=400)
+                return
+
+            if not isinstance(payload, dict):
+                self._send_json({"error": "JSON payload must be an object"}, status=400)
                 return
 
             action = payload.get("action")
             value = payload.get("value")
+            if not isinstance(action, str) or not action:
+                self._send_json({"error": "Missing or invalid action"}, status=400)
+                return
 
             if action == "mode" and value in ("work", "vibe"):
                 try:
@@ -192,15 +341,19 @@ class DemoRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin, origin_ok = self._cors_origin()
+        if origin is not None and origin_ok:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.end_headers()
         self.wfile.write(raw)
 
     def log_message(self, format: str, *args: Any) -> None:
         """Suppress noisy static asset log lines, print only API calls."""
-        if any(prefix in args[0] for prefix in ("GET /api/", "POST /api/")):
-            sys.stderr.write(f"[ALPORA Demo Server] {args[0]} -> {args[1]}\n")
+        if args and isinstance(args[0], str) and any(prefix in args[0] for prefix in ("GET /api/", "POST /api/")):
+            status = args[1] if len(args) > 1 else ""
+            sys.stderr.write(f"[ALPORA Demo Server] {args[0]} -> {status}\n")
 
 
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -245,6 +398,7 @@ def start_demo_server(
         return DemoRequestHandler(*args, paths=paths, **kwargs)
 
     server = ThreadedTCPServer(("127.0.0.1", actual_port), handler_factory)
+    actual_port = int(server.server_address[1])
     url = f"http://127.0.0.1:{actual_port}/shell/demos/web/index.html"  # NOSONAR - local loopback only
 
     _safe_print("=" * 68)
@@ -252,7 +406,7 @@ def start_demo_server(
     _safe_print("=" * 68)
     _safe_print(f"  * URL:            {url}")
     _safe_print(f"  * Live Telemetry: http://127.0.0.1:{actual_port}/api/state")  # NOSONAR
-    _safe_print(f"  * Serving from:   {ROOT}")
+    _safe_print(f"  * Serving demo:   {ROOT / 'shell' / 'demos'}")
     _safe_print("  * Press Ctrl+C to stop the server.")
     _safe_print("=" * 68)
 

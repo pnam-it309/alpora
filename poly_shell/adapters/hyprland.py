@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import socket
-from typing import Any, Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
+from pathlib import Path
+from typing import Any
 
 from .base import SafeRunner
 from .compositor_base import BaseCompositorAdapter
@@ -17,12 +18,6 @@ class HyprlandAdapter(BaseCompositorAdapter):
     @classmethod
     def is_available(cls) -> bool:
         return SafeRunner.is_available("hyprctl")
-
-    @classmethod
-    def dispatch(cls, command: str) -> bool:
-        """Execute a hyprctl dispatch command."""
-        output = cls.hyprctl(["dispatch", *command.split()], timeout=3.0)
-        return "ok" in output.lower()
 
     @classmethod
     def get_socket2_path(cls) -> Path | None:
@@ -116,7 +111,7 @@ class HyprlandAdapter(BaseCompositorAdapter):
                         if line and ">>" in line:
                             evt, data = line.split(">>", 1)
                             yield (evt.strip(), data.strip())
-                except socket.timeout:
+                except TimeoutError:
                     continue
         except OSError:
             pass

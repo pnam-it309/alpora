@@ -1,10 +1,10 @@
 """Exercise the supervisor with a real child process, without touching Wayland."""
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 

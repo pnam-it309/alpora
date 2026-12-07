@@ -5,11 +5,10 @@ import glob
 import json
 import logging
 import os
-from pathlib import Path
-import shutil
 import subprocess
 import time
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any
 
 from ..adapters.base import SafeRunner
 from ..contracts.hardware import GameModeDTO
@@ -18,7 +17,7 @@ from ..core.state import Paths
 
 logger = logging.getLogger(__name__)
 
-HOYOVERSE_PRESETS: Dict[str, Dict[str, Any]] = {
+HOYOVERSE_PRESETS: dict[str, dict[str, Any]] = {
     "zzz": {
         "title": "Zenless Zone Zero (ZZZ)",
         "description": "Ultra-responsive combat profile with asynchronous DXVK pipeline caching and low-latency audio.",
@@ -88,7 +87,7 @@ KNOWN_GAME_PATTERNS = [
 class GameModeService(BaseService):
     """Orchestrates gaming performance boosts and suspends compositor overhead."""
 
-    def __init__(self, paths: Optional[Paths] = None):
+    def __init__(self, paths: Paths | None = None):
         super().__init__("gamemode")
         self.paths = paths or Paths.current()
 
@@ -140,9 +139,9 @@ class GameModeService(BaseService):
                 break
         return success
 
-    def _find_and_renice_games(self, game_name: Optional[str] = None, priority: int = -5) -> List[int]:
+    def _find_and_renice_games(self, game_name: str | None = None, priority: int = -5) -> list[int]:
         """Elevate process priority (renice) for gaming processes."""
-        reniced_pids: List[int] = []
+        reniced_pids: list[int] = []
         patterns = list(KNOWN_GAME_PATTERNS)
         if game_name:
             patterns.append(game_name.lower().replace(" ", "").replace(":", ""))
@@ -177,7 +176,7 @@ class GameModeService(BaseService):
     def get_state(self) -> GameModeDTO:
         marker = self._marker_path()
         is_active = marker.exists()
-        active_game: Optional[str] = None
+        active_game: str | None = None
         dnd_active = False
 
         if is_active:
@@ -190,7 +189,7 @@ class GameModeService(BaseService):
 
         governor = self._get_current_governor()
 
-        optimizations: List[str] = []
+        optimizations: list[str] = []
         if is_active:
             optimizations.append("hyprland_animations_disabled")
             optimizations.append("hyprland_blur_disabled")
@@ -212,7 +211,7 @@ class GameModeService(BaseService):
             optimizations=optimizations,
         )
 
-    def _get_hyprland_bool_option(self, option_name: str) -> Optional[int]:
+    def _get_hyprland_bool_option(self, option_name: str) -> int | None:
         """Query current Hyprland boolean/int option via hyprctl."""
         if not SafeRunner.is_available("hyprctl"):
             return None
@@ -228,7 +227,7 @@ class GameModeService(BaseService):
                 pass
         return None
 
-    def enable(self, game_name: Optional[str] = None, silence_notifications: bool = True) -> bool:
+    def enable(self, game_name: str | None = None, silence_notifications: bool = True) -> bool:
         """Activates Game Mode, disables compositor eye-candy, tunes CPU, and renices games."""
         marker = self._marker_path()
         self.paths.state.mkdir(parents=True, exist_ok=True)
@@ -296,8 +295,8 @@ class GameModeService(BaseService):
         marker = self._marker_path()
         prev_gov = "balanced"
         dnd_suppressed = False
-        reniced_pids: List[int] = []
-        saved: Dict[str, Any] = {}
+        reniced_pids: list[int] = []
+        saved: dict[str, Any] = {}
 
         if marker.exists():
             try:
@@ -339,7 +338,7 @@ class GameModeService(BaseService):
         logger.info("ALPORA Game Mode DISABLED. Restored default compositor, CPU, and notifications.")
         return True
 
-    def toggle(self, game_name: Optional[str] = None) -> bool:
+    def toggle(self, game_name: str | None = None) -> bool:
         """Toggles Game Mode on or off."""
         if self._marker_path().exists():
             self.disable()
@@ -349,7 +348,7 @@ class GameModeService(BaseService):
             return True
 
     @staticmethod
-    def get_hoyoverse_preset(name: str) -> Dict[str, Any]:
+    def get_hoyoverse_preset(name: str) -> dict[str, Any]:
         """Returns optimized environment variables and recommendations for a Hoyoverse title."""
         key = name.lower().strip()
         if key in ("zzz", "zenless", "zenlesszonezero", "zenless-zone-zero"):
@@ -360,7 +359,7 @@ class GameModeService(BaseService):
             return HOYOVERSE_PRESETS["genshin"]
         return HOYOVERSE_PRESETS["zzz"]
 
-    def launch_game(self, command_args: List[str], game_name: Optional[str] = None) -> int:
+    def launch_game(self, command_args: list[str], game_name: str | None = None) -> int:
         """Launches a game command wrapped with Game Mode lifecycle and Hoyoverse optimizations."""
         preset = self.get_hoyoverse_preset(game_name or (command_args[0] if command_args else "zzz"))
         env = os.environ.copy()

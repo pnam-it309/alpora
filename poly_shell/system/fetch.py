@@ -1,7 +1,6 @@
 """Read-only, dependency-free ALPORA system card with a faceted mountain mark."""
 import argparse
 import os
-from pathlib import Path
 import platform
 import pwd
 import re
@@ -13,6 +12,7 @@ import termios
 import time
 import tty
 import unicodedata
+from pathlib import Path
 
 from ..core.state import ConfigError, Paths
 from ..theming.themes import load_theme, resolve_appearance, validate_palette
@@ -43,7 +43,7 @@ def system_rows(theme):
     except OSError:
         os_name = 'Linux'
     try:
-        mem = dict(re.findall(r'^(\w+):\s+(\d+)', Path('/proc/meminfo').read_text(), re.M))
+        mem = dict(re.findall(r'^(\w+):\s+(\d+)', Path('/proc/meminfo').read_text(), re.MULTILINE))
         total = int(mem['MemTotal'])
         used = total - int(mem['MemAvailable'])
         memory = f'{used / 1048576:.1f} / {total / 1048576:.1f} GiB'
@@ -100,7 +100,7 @@ def render(theme, palette, colour=True, width=88):
     def ink(role, bg=False):
         if not colour:
             return ''
-        value = palette[role] if role in palette else role
+        value = palette.get(role, role)
         rgb = ';'.join(str(int(value[i:i+2], 16)) for i in (1, 3, 5))
         return f'\033[{48 if bg else 38};2;{rgb}m'
     def text(value, role='text'):

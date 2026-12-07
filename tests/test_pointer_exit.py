@@ -1,10 +1,10 @@
 """Delayed native cursor results must not close a newly selected/reopened panel."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 

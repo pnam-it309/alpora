@@ -23,7 +23,7 @@ Usage: ./install/uninstall.sh [OPTIONS]
 Removes:
   - User symlinks: ~/.local/bin/poly-shell, ~/.local/bin/alpora-fetch
   - Quickshell UI symlink: ~/.config/quickshell/poly-shell
-  - Systemd user service: ~/.config/systemd/user/poly-shell.service
+  - Systemd user units: ~/.config/systemd/user/{poly-shell,alpora-shell,alpora-watchdog}.service, alpora-session.target
   - Desktop launcher: ~/.local/share/applications/poly-shell-settings.desktop
 HELP
             exit 0 ;;
@@ -48,9 +48,22 @@ if [[ "$uninstall_dry_run" == true ]]; then
     echo "[dry-run] Would stop poly-shell service and running instance"
 else
     echo "Stopping poly-shell service..."
-    systemctl --user stop poly-shell.service 2>/dev/null || true
-    systemctl --user stop poly-shell-settings.service 2>/dev/null || true
-    systemctl --user disable poly-shell.service 2>/dev/null || true
+    for unit in \
+        poly-shell.service \
+        alpora-shell.service \
+        alpora-watchdog.service \
+        alpora-session.target \
+        poly-shell-settings.service \
+        poly-shell-task-manager.service \
+        poly-shell-welcome.service \
+        poly-shell-animated-wallpaper.service \
+        poly-shell-hyprsunset.service \
+        poly-shell-caffeine.service \
+        poly-shell-toolkit-refresh.timer \
+        poly-shell-toolkit-refresh.service; do
+        systemctl --user stop "$unit" 2>/dev/null || true
+    done
+    systemctl --user disable poly-shell.service alpora-shell.service alpora-watchdog.service alpora-session.target 2>/dev/null || true
     pkill -u "$UID" -f "quickshell.*shell.qml" 2>/dev/null || true
 fi
 
@@ -60,6 +73,9 @@ targets=(
     "$bin_dir/alpora-fetch"
     "$config_home/quickshell/poly-shell"
     "$config_home/systemd/user/poly-shell.service"
+    "$config_home/systemd/user/alpora-shell.service"
+    "$config_home/systemd/user/alpora-watchdog.service"
+    "$config_home/systemd/user/alpora-session.target"
     "$data_home/applications/poly-shell-settings.desktop"
     "$data_home/applications/poly-shell-task-manager.desktop"
 )

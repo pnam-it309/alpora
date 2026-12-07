@@ -4,11 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from poly_shell.commands.parser import build_parser
-from poly_shell.commands.watchdog_cmd import handle_watchdog, _ping_ipc_socket
-from poly_shell.core.ipc_server import IPCServer
 from poly_shell.state import Paths
 from poly_shell.watchdog import CrashReporter, HeartbeatWatchdog, ProcessMonitor
+
+from poly_shell.commands.parser import build_parser
+from poly_shell.commands.watchdog_cmd import _ping_ipc_socket, handle_watchdog
+from poly_shell.core.ipc_server import IPCServer
 
 
 class TestWatchdog(unittest.TestCase):
@@ -134,6 +135,7 @@ class TestWatchdog(unittest.TestCase):
         import os
         import time
         from unittest.mock import patch
+
         from poly_shell.contracts.base import ShellEventEnvelope
 
         with tempfile.TemporaryDirectory() as temp_dir:

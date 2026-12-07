@@ -31,7 +31,7 @@ Singleton {
     }
 
     function refreshMonitors(): void {
-        if (!monitorQuery.running) monitorQuery.running = true;
+        if (WindowTracker.isHyprland && !monitorQuery.running) monitorQuery.running = true;
     }
 
     Process {
@@ -60,7 +60,7 @@ Singleton {
         const internal = monitors.find(m => /^(eDP|LVDS|DSI)/i.test(m.name)) || monitors[0];
         const external = monitors.find(m => m.name !== internal.name) || (monitors.length > 1 ? monitors[1] : null);
 
-        if (!external) {
+        if (!external || !WindowTracker.isHyprland) {
             closeTimer.restart();
             return;
         }

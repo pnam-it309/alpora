@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from poly_shell.core.state import Paths
 from poly_shell.services.arcade_service import (
@@ -75,8 +75,9 @@ class ArcadeServiceTests(unittest.TestCase):
         self.assertEqual(data["high_scores"]["fishing"], 0)
 
     def test_cli_handle_arcade_play_and_record(self):
-        from unittest.mock import patch
         from types import SimpleNamespace
+        from unittest.mock import patch
+
         from poly_shell.commands.arcade_cmd import handle_arcade
 
         # CLI play fishing
@@ -102,9 +103,10 @@ class ArcadeServiceTests(unittest.TestCase):
         self.assertTrue(reloaded["blitz_mode"])
 
     def test_cli_scores_and_status(self):
+        import io
         from types import SimpleNamespace
         from unittest.mock import patch
-        import io
+
         from poly_shell.commands.arcade_cmd import handle_arcade
 
         record_score(self.paths, "fishing", 1200)

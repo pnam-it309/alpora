@@ -3,10 +3,10 @@ import json
 import os
 import subprocess
 import time
-from pathlib import Path
 
 from ..adapters.base import SafeRunner
 from ..core.state import ROOT, ConfigError, update_session
+from ..system.systemd import build_shell_app_env, build_systemd_run_command
 
 
 def open_task_manager(paths, runtime_check_fn=None):
@@ -20,24 +20,18 @@ def open_task_manager(paths, runtime_check_fn=None):
     if SafeRunner.run(ipc, timeout=2.0).returncode == 0:
         return
     update_session(paths)
-    environment = {name: os.environ[name] for name in (
-        "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
-        "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
-        "XDG_DATA_HOME") if os.environ.get(name)}
-    environment.update(
-        POLY_SHELL_ROOT=str(ROOT),
-        POLY_SHELL_STATE=str(paths.session),
-        POLY_SHELL_CTL=str(ROOT / "bin/poly-shell"),
-        POLY_SHELL_ASSETS=str(ROOT / "assets"),
-        PYTHONPATH=f"{ROOT}:{os.environ.get('PYTHONPATH', '')}".rstrip(":"),
-        PATH=f"{ROOT / 'bin'}:{Path.home() / '.local/bin'}:{os.environ.get('PATH', '')}".rstrip(":"),
-    )
+    environment = build_shell_app_env(paths, ROOT)
     if SafeRunner.is_available("systemd-run"):
-        cmd = ["systemd-run", "--user", "--quiet", "--collect",
-               "--unit=poly-shell-task-manager", "--service-type=exec",
-               "--description=ALPORA Task Manager"]
-        cmd += ["--setenv=" + name + "=" + value for name, value in environment.items()]
-        SafeRunner.run(cmd + ["quickshell", "--path", str(entry), "--no-duplicate"], timeout=8.0)
+        cmd = build_systemd_run_command(
+            "poly-shell-task-manager",
+            ["quickshell", "--path", str(entry), "--no-duplicate"],
+            slice_name="app.slice",
+            part_of_graphical=True,
+            exit_type_cgroup=True,
+            description="ALPORA Task Manager",
+            env=environment,
+        )
+        SafeRunner.run(cmd, timeout=8.0)
     else:
         env_copy = os.environ.copy()
         env_copy.update(environment)

@@ -121,7 +121,7 @@ PanelWindow {
     readonly property string profileLabel: ({"power-saver": I18n.tr("quick.power_saver_short"), balanced: I18n.tr("quick.balanced_short"), performance: I18n.tr("quick.performance_short")})[Desktop.data.powerProfile] || I18n.tr("quick.power_unavailable")
     function launchTerminal(args: var): void {
         Session.closeQuickSettings();
-        Quickshell.execDetached(Session.settings.apps.terminal.concat(["-e"]).concat(args));
+        Session.launchCommand("", Session.settings.apps.terminal.concat(["-e"]).concat(args));
     }
     onPageChanged: {
         localError = "";

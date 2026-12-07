@@ -6,16 +6,16 @@ import hashlib
 import logging
 import mimetypes
 import os
-from pathlib import Path
 import stat
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any
 
 from .storage_service import _format_bytes
 
 logger = logging.getLogger(__name__)
 
 
-def compute_file_hashes(path: Path, max_bytes: int = 500 * 1024 * 1024) -> Dict[str, str]:
+def compute_file_hashes(path: Path, max_bytes: int = 500 * 1024 * 1024) -> dict[str, str]:
     """Calculate SHA-256 and BLAKE2b-128 hashes in streaming 64KB blocks."""
     if not path.is_file():
         return {}
@@ -41,7 +41,7 @@ class FileInspectorService:
     """Provides comprehensive file/folder properties matching and exceeding Windows Properties dialog."""
 
     @staticmethod
-    def inspect(target_path: str, compute_hashes: bool = True) -> Dict[str, Any]:
+    def inspect(target_path: str, compute_hashes: bool = True) -> dict[str, Any]:
         """Inspect file or directory metadata, sizes, permissions and checksums."""
         path = Path(target_path).expanduser().resolve()
         if not path.exists():
@@ -71,13 +71,13 @@ class FileInspectorService:
         if is_dir:
             total_size = 0
             try:
-                for entry in os.scandir(str(path)):
-                    item_count += 1
-                    try:
-                        if entry.is_file(follow_symlinks=False):
-                            total_size += entry.stat().st_size
-                    except OSError:
-                        pass
+                for dirpath, _dirnames, filenames in os.walk(str(path), followlinks=False):
+                    for fname in filenames:
+                        item_count += 1
+                        try:
+                            total_size += os.lstat(os.path.join(dirpath, fname)).st_size
+                        except OSError:
+                            pass
             except OSError:
                 pass
 

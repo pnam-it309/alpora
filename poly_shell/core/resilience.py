@@ -9,13 +9,14 @@ Implements Higher-Order Functions (HOF), decorators, and defensive algorithms:
 """
 from __future__ import annotations
 
-from collections import OrderedDict
-from dataclasses import dataclass
-from functools import wraps
 import logging
 import threading
 import time
-from typing import Any, Callable, Sequence, TypeVar
+from collections import OrderedDict
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from functools import wraps
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 logger = logging.getLogger("poly_shell.resilience")
@@ -100,10 +101,9 @@ class CircuitBreaker:
     @property
     def state(self) -> str:
         with self._lock:
-            if self._state == self.OPEN:
-                if (time.monotonic() - self._last_failure_time) >= self.recovery_timeout:
-                    self._state = self.HALF_OPEN
-                    self._success_count = 0
+            if self._state == self.OPEN and (time.monotonic() - self._last_failure_time) >= self.recovery_timeout:
+                self._state = self.HALF_OPEN
+                self._success_count = 0
             return self._state
 
     def record_success(self) -> None:
@@ -253,8 +253,6 @@ class TTLCache:
 
     def __call__(self, ttl: float | None = None) -> Callable[[Callable[..., T]], Callable[..., T]]:
         """Decorator usage: @cache(ttl=5.0)."""
-        cache_ttl = ttl or self.ttl
-
         def decorator(func: Callable[..., T]) -> Callable[..., T]:
             @wraps(func)
             def wrapper(*args: Any, **kwargs: Any) -> T:

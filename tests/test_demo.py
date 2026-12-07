@@ -1,22 +1,23 @@
 """Unit tests for ALPORA Demo Module (poly_shell.commands.demo_cmd & poly_shell.system.demo_server)."""
 import argparse
+import http.client
 import json
-from pathlib import Path
 import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch, MagicMock
+import urllib.error
 import urllib.request
+from pathlib import Path
+from unittest.mock import patch
 
+from poly_shell.commands.demo_cmd import handle_demo
 from poly_shell.core.state import Paths, update_session
 from poly_shell.system.demo_server import (
-    get_system_telemetry,
     get_available_themes,
-    find_free_port,
+    get_system_telemetry,
     start_demo_server,
 )
-from poly_shell.commands.demo_cmd import handle_demo
 
 
 class TestDemoModule(unittest.TestCase):
@@ -87,10 +88,96 @@ class TestDemoModule(unittest.TestCase):
             )
             with urllib.request.urlopen(req, timeout=3) as resp:
                 self.assertEqual(resp.status, 200)
+                self.assertIsNone(resp.headers.get("Access-Control-Allow-Origin"))
                 res_data = json.loads(resp.read().decode("utf-8"))
                 self.assertTrue(res_data.get("ok"))
+
+            # 5. Test static allowlist serves demo HTML and blocks repo internals / hidden files
+            with urllib.request.urlopen(f"{base_url}/shell/demos/web/index.html", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+
+            for blocked_path in (
+                "/.git/config",
+                "/poly_shell/cli.py",
+                "/tests/test_demo.py",
+                "/assets/profiles/work.json",
+                "/shell/demos/../../poly_shell/cli.py",
+                "/shell/demos/..%2f..%2fpoly_shell/cli.py",
+            ):
+                for method in ("GET", "HEAD"):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                    conn.request(method, blocked_path)
+                    r = conn.getresponse()
+                    r.read()
+                    conn.close()
+                    self.assertEqual(r.status, 403, f"Expected 403 for {method} {blocked_path}, got {r.status}")
+
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            conn.request("HEAD", "/shell/demos/web/index.html")
+            r = conn.getresponse()
+            r.read()
+            conn.close()
+            self.assertEqual(r.status, 200)
+
+            # 6. Test CORS / CSRF origin checks & Content-Length bounds
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            conn.request(
+                "GET",
+                "/api/state",
+                headers={"Origin": "https://evil.example"},
+            )
+            r = conn.getresponse()
+            r.read()
+            self.assertIsNone(r.getheader("Access-Control-Allow-Origin"))
+            conn.close()
+
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            conn.request(
+                "GET",
+                "/api/state",
+                headers={"Origin": f"http://127.0.0.1:{port}"},
+            )
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.getheader("Access-Control-Allow-Origin"), f"http://127.0.0.1:{port}")
+            conn.close()
+
+            # Cross-origin POST rejected
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            conn.request(
+                "POST",
+                "/api/action",
+                body=b'{"action":"mode","value":"work"}',
+                headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            )
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.status, 403)
+            conn.close()
+
+            # Invalid / oversized Content-Length rejected
+            for bad_len, expected_status in (("abc", 400), ("-1", 400), ("999999", 413)):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                conn.request(
+                    "POST",
+                    "/api/action",
+                    body=b"{}",
+                    headers={"Content-Type": "application/json", "Content-Length": bad_len},
+                )
+                r = conn.getresponse()
+                r.read()
+                self.assertEqual(r.status, expected_status)
+                conn.close()
         finally:
             server.shutdown()
+            server.server_close()
+
+    def test_start_demo_server_ephemeral_port_zero_returns_bound_port(self):
+        server, port = start_demo_server(paths=self.paths, port=0, open_browser=False, blocking=False)
+        try:
+            self.assertGreater(port, 0)
+            self.assertEqual(port, server.server_address[1])
+        finally:
             server.server_close()
 
     @patch("poly_shell.commands.demo_cmd.start_demo_server")

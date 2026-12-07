@@ -1,8 +1,9 @@
 """Network domain service managing Wi-Fi, Ethernet, and Radio state."""
 import logging
-from ..core.service import BaseService
+
 from ..adapters.network import NetworkAdapter
 from ..contracts.hardware import NetworkStateDTO
+from ..core.service import BaseService
 
 logger = logging.getLogger(__name__)
 
@@ -19,10 +20,11 @@ class NetworkService(BaseService):
 
     def get_state(self) -> NetworkStateDTO:
         radio = self._adapter.get_radio_status()
+        conn = self._adapter.get_connection_status()
         return NetworkStateDTO(
-            connectivity="full" if radio.get("wifi") else "none",
+            connectivity=conn.get("connectivity", "none"),
             wifi_enabled=radio.get("wifi", False),
-            wifi_connected=radio.get("wifi", False),
+            wifi_connected=conn.get("wifi_connected", False),
         )
 
     def set_wifi(self, enabled: bool) -> bool:

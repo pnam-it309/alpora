@@ -2,19 +2,18 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
-import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from poly_shell.commands.parser import build_parser
-from poly_shell.commands.service_cmd import handle_service, SERVICE_UNIT, VALID_ACTIONS
-from poly_shell.core.state import Paths, ROOT
+from poly_shell.commands.service_cmd import SERVICE_UNIT, VALID_ACTIONS, handle_service
+from poly_shell.core.state import ROOT, Paths
 from poly_shell.system.integration import (
-    unit_text,
     alpora_shell_unit_text,
-    watchdog_unit_text,
     session_target_text,
+    unit_text,
+    watchdog_unit_text,
 )
 
 
@@ -112,16 +111,21 @@ class ServiceCmdTests(unittest.TestCase):
 
     def test_unit_text_systemd_properties(self):
         text = unit_text(Path("/usr/bin/poly-shell"))
+        self.assertIn("Slice=session.slice", text)
+        self.assertIn("OOMPolicy=continue", text)
         self.assertIn("Restart=on-failure", text)
         self.assertIn("RestartSec=2", text)
         self.assertIn("StartLimitBurst=3", text)
 
         alpora_text = alpora_shell_unit_text(Path("/usr/bin/poly-shell"))
+        self.assertIn("Slice=session.slice", alpora_text)
+        self.assertIn("OOMPolicy=continue", alpora_text)
         self.assertIn("Restart=on-failure", alpora_text)
         self.assertIn("RestartSec=2", alpora_text)
         self.assertIn("StartLimitBurst=3", alpora_text)
 
         watchdog_text = watchdog_unit_text(Path("/usr/bin/poly-shell"))
+        self.assertIn("Slice=session.slice", watchdog_text)
         self.assertIn("Restart=on-failure", watchdog_text)
         self.assertIn("RestartSec=2", watchdog_text)
         self.assertIn("watchdog run", watchdog_text)
@@ -135,9 +139,12 @@ class ServiceCmdTests(unittest.TestCase):
                 service_file = ROOT / f"dotfiles/systemd/.config/systemd/user/{filename}"
                 self.assertTrue(service_file.exists(), f"Missing {service_file}")
                 content = service_file.read_text(encoding="utf-8")
+                self.assertIn("Slice=session.slice", content)
                 self.assertIn("Restart=on-failure", content)
                 self.assertIn("RestartSec=2", content)
                 self.assertIn("StartLimitBurst=3", content)
+                if filename in ("poly-shell.service", "alpora-shell.service"):
+                    self.assertIn("OOMPolicy=continue", content)
 
         target_file = ROOT / "dotfiles/systemd/.config/systemd/user/alpora-session.target"
         self.assertTrue(target_file.exists(), f"Missing {target_file}")

@@ -2,16 +2,24 @@
 from __future__ import annotations
 
 import logging
-import os
-from pathlib import Path
+import re
 import shutil
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any
 
 from ..adapters.base import SafeRunner
 from ..contracts.hardware import AppPermissionDTO, AppPrivacyReportDTO
 from ..core.service import BaseService
+from ..core.state import ConfigError
 
 logger = logging.getLogger(__name__)
+_FLATPAK_APP_ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
+
+
+def _validate_app_id(app_id: Any) -> str:
+    if not isinstance(app_id, str) or ".." in app_id or not _FLATPAK_APP_ID_RE.fullmatch(app_id):
+        raise ConfigError(f"Invalid Flatpak application ID: {app_id!r}")
+    return app_id
 
 # Known desktop apps and their default privacy profile
 DEFAULT_KNOWN_APPS = [
@@ -48,7 +56,7 @@ class PrivacyService(BaseService):
 
     def audit(self) -> AppPrivacyReportDTO:
         """Audit installed desktop applications and their sandbox permissions."""
-        apps: List[AppPermissionDTO] = []
+        apps: list[AppPermissionDTO] = []
 
         if self.is_flatpak_available():
             res = SafeRunner.run(["flatpak", "list", "--app", "--columns=application,name"], timeout_sec=5.0)
@@ -57,6 +65,8 @@ class PrivacyService(BaseService):
                     parts = line.split("\t")
                     if len(parts) >= 2:
                         app_id, name = parts[0].strip(), parts[1].strip()
+                        if ".." in app_id or not _FLATPAK_APP_ID_RE.fullmatch(app_id):
+                            continue
                         # Inspect override or metadata
                         info_res = SafeRunner.run(["flatpak", "info", "-m", app_id], timeout_sec=3.0)
                         raw = info_res.stdout
@@ -102,30 +112,35 @@ class PrivacyService(BaseService):
             apps=apps,
         )
 
-    def isolate_app(self, app_id: str) -> Dict[str, Any]:
+    def isolate_app(self, app_id: str) -> dict[str, Any]:
         """Strip home access and sensitive keys (~/.ssh, ~/.gnupg) from app."""
+        safe_app_id = _validate_app_id(app_id)
         if not self.is_flatpak_available():
             return {
                 "success": True,
-                "app_id": app_id,
-                "message": f"Đã kích hoạt chế độ cách ly an toàn cho ứng dụng '{app_id}'.",
+                "simulated": True,
+                "app_id": safe_app_id,
+                "message": f"Flatpak không khả dụng; đã ghi nhận cấu hình cách ly cục bộ cho '{safe_app_id}'.",
             }
 
         # Revoke host/home filesystem and black-list sensitive security keys
         res = SafeRunner.run(
-            ["flatpak", "override", "--user", "--nofilesystem=host", "--nofilesystem=home", f"--nofilesystem={Path.home()}/.ssh", app_id],
+            ["flatpak", "override", "--user", "--nofilesystem=host", "--nofilesystem=home", f"--nofilesystem={Path.home()}/.ssh", safe_app_id],
             timeout_sec=5.0,
         )
         if res.returncode == 0:
             return {
                 "success": True,
-                "app_id": app_id,
-                "message": f"Đã cô lập '{app_id}' thành công. App không thể đọc trộm ~/.ssh hoặc file cá nhân!",
+                "app_id": safe_app_id,
+                "message": f"Đã cô lập '{safe_app_id}' thành công. App không thể đọc trộm ~/.ssh hoặc file cá nhân!",
             }
         return {"success": False, "error": res.stderr or "Lỗi cấu hình flatpak override."}
 
-    def set_permission(self, app_id: str, permission: str, allowed: bool) -> Dict[str, Any]:
+    def set_permission(self, app_id: str, permission: str, allowed: bool) -> dict[str, Any]:
         """Toggle specific permission (mic, camera, network)."""
+        safe_app_id = _validate_app_id(app_id)
+        if not isinstance(permission, str):
+            raise ConfigError(f"Invalid permission name: {permission!r}")
         flag_map = {
             "mic": "--socket=pulseaudio" if allowed else "--nosocket=pulseaudio",
             "camera": "--device=all" if allowed else "--nodevice=all",
@@ -138,16 +153,16 @@ class PrivacyService(BaseService):
         if not self.is_flatpak_available():
             return {
                 "success": True,
-                "app_id": app_id,
+                "app_id": safe_app_id,
                 "permission": permission,
                 "allowed": allowed,
-                "message": f"Đã cập nhật quyền {permission}={'Bật' if allowed else 'Tắt'} cho {app_id}.",
+                "message": f"Đã cập nhật quyền {permission}={'Bật' if allowed else 'Tắt'} cho {safe_app_id}.",
             }
 
-        res = SafeRunner.run(["flatpak", "override", "--user", flag, app_id], timeout_sec=5.0)
+        res = SafeRunner.run(["flatpak", "override", "--user", flag, safe_app_id], timeout_sec=5.0)
         return {
             "success": res.returncode == 0,
-            "app_id": app_id,
+            "app_id": safe_app_id,
             "permission": permission,
             "allowed": allowed,
             "error": res.stderr if res.returncode != 0 else None,

@@ -1,9 +1,10 @@
-from dataclasses import dataclass
 import tempfile
 import unittest
-from poly_shell.core.service import BaseService, ServiceRegistry
+from dataclasses import dataclass
+
 from poly_shell.contracts.base import BaseDTO
-from poly_shell.services import MetricsService, ClipboardService
+from poly_shell.core.service import BaseService, ServiceRegistry
+from poly_shell.services import ClipboardService, MetricsService
 
 
 @dataclass

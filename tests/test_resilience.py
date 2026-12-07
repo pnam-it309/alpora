@@ -5,7 +5,6 @@ import unittest
 from poly_shell.resilience import (
     CircuitBreaker,
     TTLCache,
-    debounce,
     retry,
     safe_call,
     throttle,

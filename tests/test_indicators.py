@@ -1,11 +1,16 @@
 """OSD reads are non-mutating; notification styles follow the saved palette."""
-from pathlib import Path
-from subprocess import CompletedProcess
 import tempfile
 import unittest
+from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
-from poly_shell.indicators import indicator, mako_style, show_indicator, sync_notifications
+from poly_shell.indicators import (
+    indicator,
+    mako_style,
+    show_indicator,
+    sync_notifications,
+)
 from poly_shell.state import ConfigError, Paths, update_session
 
 

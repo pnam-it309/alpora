@@ -1,21 +1,36 @@
 """Small adapters for desktop tools without QML service bindings."""
-from concurrent import futures
+import json
+import math
 import os
-from pathlib import Path
 import re
-import signal
 import shutil
+import signal
 import subprocess
 import time
 import uuid
-import json
-import math
+from pathlib import Path
 
 from ..adapters.base import SafeRunner
-from ..core.state import ConfigError, ROOT, atomic_json, read_object, state_lock, settings_for, update_session
-from .network_controls import connect_wifi, hotspot_config, hotspot_status, set_hotspot
+from ..core.state import (
+    ROOT,
+    ConfigError,
+    atomic_json,
+    read_object,
+    settings_for,
+    state_lock,
+    update_session,
+    validate_font_name,
+    validate_touchpad_payload,
+)
+from .network_controls import connect_wifi, hotspot_status, set_hotspot
 from .radios_power import power_status, radio_status, set_airplane, set_profile
-
+from .systemd import (
+    WALLPAPER_ENV_KEYS,
+    build_systemd_run_command,
+    forward_session_env,
+    is_caffeine_active,
+    is_caffeine_pid_alive,
+)
 
 ALLOWED_COMMAND_BINARIES = {
     'brightnessctl', 'bluetoothctl', 'rfkill', 'makoctl', 'hyprsunset',
@@ -72,10 +87,10 @@ def status(paths):
         'nightLight': bool(saved.get('nightLight', False)),
         **power_status(command),
         **radio_status(),
-        **hotspot_status(paths),
+        **hotspot_status(paths, run_command=command),
         'airplaneManaged': (paths.state / 'airplane-restore.json').exists(),
         'caffeineAvailable': True,
-        'caffeine': (paths.state / 'caffeine.active').exists(),
+        'caffeine': is_caffeine_active(paths),
         'gameMode': (paths.state / 'gamemode.active').exists(),
         'phoneAvailable': bool(shutil.which('kdeconnect-cli')),
         'locale': read_object(paths.config / 'settings.json').get('locale', 'en') if (paths.config / 'settings.json').exists() else 'en',
@@ -89,8 +104,19 @@ def set_night_light(paths, enabled):
     alive = command(['pgrep', '-u', str(os.getuid()), '-x', 'hyprsunset'], check=False)
     if alive.returncode:
         paths.state.mkdir(parents=True, exist_ok=True)
-        with (paths.state / 'hyprsunset.log').open('a') as log:
-            subprocess.Popen(['hyprsunset', '--identity'], stdout=log, stderr=log, start_new_session=True)
+        if shutil.which('systemd-run'):
+            env = forward_session_env((*WALLPAPER_ENV_KEYS, 'HYPRLAND_INSTANCE_SIGNATURE'))
+            command(build_systemd_run_command(
+                'poly-shell-hyprsunset',
+                ['hyprsunset', '--identity'],
+                slice_name='session.slice',
+                part_of_graphical=True,
+                description='ALPORA Night Light Daemon',
+                env=env,
+            ))
+        else:
+            with (paths.state / 'hyprsunset.log').open('a') as log:
+                subprocess.Popen(['hyprsunset', '--identity'], stdout=log, stderr=log, start_new_session=True)
         for _ in range(25):
             response = command(['hyprctl', 'hyprsunset', 'profile'], check=False)
             if response.returncode == 0 and 'error' not in response.stdout.lower():
@@ -103,39 +129,54 @@ def set_night_light(paths, enabled):
     atomic_json(paths.state / 'desktop.json', {'nightLight': enabled})
 
 
-
 def set_caffeine(paths, enabled):
     active_marker = paths.state / 'caffeine.active'
     pid_file = paths.state / 'caffeine.pid'
+    unit_marker = paths.state / 'caffeine.unit'
+    unit_name = 'poly-shell-caffeine.service'
     paths.state.mkdir(parents=True, exist_ok=True)
     if enabled:
         if not active_marker.exists():
             active_marker.touch()
-        if shutil.which('systemd-inhibit'):
+        inhibit_cmd = ['systemd-inhibit', '--what=idle:sleep', '--who=ALPORA', '--why=Caffeine active', 'sleep', 'infinity']
+        already_alive = is_caffeine_active(paths) and (unit_marker.exists() or pid_file.exists())
+        if not already_alive and shutil.which('systemd-inhibit'):
+            if shutil.which('systemd-run'):
+                try:
+                    command(build_systemd_run_command(
+                        unit_name,
+                        inhibit_cmd,
+                        slice_name='session.slice',
+                        part_of_graphical=True,
+                        exit_type_cgroup=True,
+                        description='ALPORA Caffeine Idle Inhibitor',
+                    ))
+                    unit_marker.write_text(unit_name, encoding='utf-8')
+                    pid_file.unlink(missing_ok=True)
+                    return True
+                except Exception:
+                    pass
             try:
-                proc = subprocess.Popen(
-                    ['systemd-inhibit', '--what=idle:sleep', '--who=ALPORA', '--why=Caffeine active', 'sleep', 'infinity'],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
-                )
-                pid_file.write_text(str(proc.pid))
+                proc = subprocess.Popen(inhibit_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                pid_file.write_text(str(proc.pid), encoding='utf-8')
             except Exception:
                 pass
-    else:
-        if active_marker.exists():
-            try:
-                active_marker.unlink()
-            except OSError:
-                pass
-        if pid_file.exists():
-            try:
-                pid = int(pid_file.read_text().strip())
-                os.kill(pid, 15)
-            except Exception:
-                pass
-            try:
-                pid_file.unlink()
-            except OSError:
-                pass
+        return True
+
+    active_marker.unlink(missing_ok=True)
+    if unit_marker.exists():
+        stored_unit = unit_marker.read_text(encoding='utf-8', errors='ignore').strip() or unit_name
+        command(['systemctl', '--user', 'stop', stored_unit], check=False)
+        unit_marker.unlink(missing_ok=True)
+    if pid_file.exists():
+        try:
+            pid = int(pid_file.read_text(encoding='utf-8').strip())
+            if is_caffeine_pid_alive(pid):
+                os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+        pid_file.unlink(missing_ok=True)
+    return False
 
 def restore_desktop(paths):
     """Reapply our saved Night Light preference when the shell starts."""
@@ -225,7 +266,13 @@ def control(paths, action, value=None):
         set_airplane(paths, safe_val, command)
     elif safe_action == 'hotspot':
         with state_lock(paths):
-            set_hotspot(paths, value)
+            set_hotspot(
+                paths,
+                value,
+                run_command=command,
+                status_fn=lambda p: hotspot_status(p, run_command=command),
+                write_json=atomic_json,
+            )
     elif safe_action == 'gamemode':
         from ..services.game_mode import GameModeService
         srv = GameModeService(paths)
@@ -247,7 +294,7 @@ def control(paths, action, value=None):
             return {'clip': psrv.share_clipboard()}
         return {'available': psrv.health_check(), 'devices': [d.to_dict() for d in psrv.get_devices()]}
     elif safe_action == 'wifi-connect':
-        return connect_wifi(value)
+        return connect_wifi(value, run_command=command)
     elif action == 'ui-scale':
         try:
             scale = round(float(value), 2)
@@ -262,9 +309,10 @@ def control(paths, action, value=None):
         update_session(paths)
     elif safe_action == 'touchpad':
         try:
-            payload = json.loads(value) if isinstance(value, str) else dict(value)
+            raw_payload = json.loads(value) if isinstance(value, str) else value
         except Exception as exc:
             raise ConfigError('Touchpad config must be valid JSON') from exc
+        payload = validate_touchpad_payload(raw_payload)
         with state_lock(paths):
             data = settings_for(paths)
             data.setdefault('input', {}).setdefault('touchpad', {}).update(payload)
@@ -278,18 +326,14 @@ def control(paths, action, value=None):
                 elif k == 'disableWhileTyping':
                     command(['hyprctl', 'keyword', 'input:touchpad:disable_while_typing', '1' if v else '0'], check=False)
                 elif k == 'sensitivity':
-                    val = max(-1.0, min(1.0, float(v)))
-                    command(['hyprctl', 'keyword', 'input:sensitivity', f"{val:.2f}"], check=False)
+                    command(['hyprctl', 'keyword', 'input:sensitivity', f"{v:.2f}"], check=False)
                 elif k == 'scrollFactor':
-                    val = max(0.1, min(10.0, float(v)))
-                    command(['hyprctl', 'keyword', 'input:touchpad:scroll_factor', f"{val:.2f}"], check=False)
+                    command(['hyprctl', 'keyword', 'input:touchpad:scroll_factor', f"{v:.2f}"], check=False)
         except Exception:
             pass
         update_session(paths)
     elif safe_action == 'font':
-        font_name = str(value).strip()
-        if not font_name:
-            raise ConfigError('Font name cannot be empty')
+        font_name = validate_font_name(value)
         with state_lock(paths):
             data = settings_for(paths)
             data.setdefault('bar', {})['fontFamily'] = font_name
@@ -355,12 +399,14 @@ def _animated_wallpaper(paths, image, saved, transition, seed=None):
         command(args)
     started = False
     if command([client, 'query'], check=False).returncode:
-        launch = ['systemd-run', '--user', '--quiet', '--collect',
-                  '--unit=poly-shell-animated-wallpaper', '--service-type=exec']
-        for name in ('WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'):
-            if os.environ.get(name):
-                launch.append('--setenv=' + name + '=' + os.environ[name])
-        command(launch + [daemon, '--no-cache'])
+        launch = build_systemd_run_command(
+            'poly-shell-animated-wallpaper',
+            [daemon, '--no-cache'],
+            slice_name='session.slice',
+            part_of_graphical=True,
+            env=forward_session_env(WALLPAPER_ENV_KEYS),
+        )
+        command(launch)
         started = True
         for _ in range(40):
             if not command([client, 'query'], check=False).returncode:
@@ -413,15 +459,17 @@ def _wallpaper(paths, image=None, *, reset=False, quiet=False, transition=None, 
     uid_str = str(os.getuid()) if hasattr(os, 'getuid') else '1000'
     previous = command(['pgrep', '-u', uid_str, '-x', 'swaybg'], check=False)
     # A detached child still belongs to the settings service's cgroup. Give the
-    # renderer its own user unit so closing/restarting settings cannot kill it.
+    # renderer its own session.slice unit so closing settings cannot kill it
+    # and app-tier OOM pressure targets apps before desktop chrome.
     unit = 'poly-shell-wallpaper-' + uuid.uuid4().hex
-    launch = ['systemd-run', '--user', '--quiet', '--collect',
-              '--unit=' + unit, '--service-type=exec',
-              '--description=Poly Shell Wallpaper']
-    for name in ('WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'):
-        if os.environ.get(name):
-            launch.append('--setenv=' + name + '=' + os.environ[name])
-    launch += ['swaybg', '-i', str(image), '-m', 'fill']
+    launch = build_systemd_run_command(
+        unit,
+        ['swaybg', '-i', str(image), '-m', 'fill'],
+        slice_name='session.slice',
+        part_of_graphical=True,
+        description='Poly Shell Wallpaper',
+        env=forward_session_env(WALLPAPER_ENV_KEYS),
+    )
     command(launch)
     try:
         time.sleep(.25)

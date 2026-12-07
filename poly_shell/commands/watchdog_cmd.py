@@ -5,21 +5,21 @@ import argparse
 import json
 import logging
 import os
-from pathlib import Path
 import signal
 import socket
 import subprocess
 import sys
 import time
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any
 
 from ..core.state import Paths
-from ..core.watchdog import CrashReporter, HeartbeatWatchdog, ProcessMonitor
+from ..core.watchdog import HeartbeatWatchdog, ProcessMonitor
 
 logger = logging.getLogger(__name__)
 
 
-def _ping_ipc_socket(socket_path: Path, timeout: float = 2.0) -> Dict[str, Any]:
+def _ping_ipc_socket(socket_path: Path, timeout: float = 2.0) -> dict[str, Any]:
     """Send ping to the Unix Domain Socket IPC server and return response dict."""
     if not socket_path.exists():
         return {"ok": False, "error": f"Socket does not exist: {socket_path}"}

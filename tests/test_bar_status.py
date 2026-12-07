@@ -1,9 +1,8 @@
-# -*- coding: utf-8 -*-
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 
 @unittest.skipUnless(shutil.which('node'), 'JavaScript status checks require node')
@@ -14,9 +13,9 @@ class BarStatusTests(unittest.TestCase):
         return json.loads(subprocess.check_output(['node', '-e', code], text=True, encoding='utf-8'))
 
     def observation(self, **changes):
-        data = dict(wifiAvailable=True, hardwareEnabled=True, wifiEnabled=True,
-                    connected=False, connecting=False, strength=1, name='Test',
-                    wiredConnected=False, connectivity='Unknown')
+        data = {'wifiAvailable': True, 'hardwareEnabled': True, 'wifiEnabled': True,
+                    'connected': False, 'connecting': False, 'strength': 1, 'name': 'Test',
+                    'wiredConnected': False, 'connectivity': 'Unknown'}
         data.update(changes)
         return json.dumps(data)
 
@@ -27,9 +26,9 @@ class BarStatusTests(unittest.TestCase):
         self.assertIn('Нет подключения', result['label'])
 
     def test_disabled_missing_and_hardware_blocked_radios(self):
-        for changes, expected in ((dict(wifiEnabled=False), 'wifi-off'),
-                                  (dict(wifiAvailable=False), 'wifi-unavailable'),
-                                  (dict(hardwareEnabled=False), 'wifi-off')):
+        for changes, expected in (({'wifiEnabled': False}, 'wifi-off'),
+                                  ({'wifiAvailable': False}, 'wifi-unavailable'),
+                                  ({'hardwareEnabled': False}, 'wifi-off')):
             with self.subTest(changes=changes):
                 self.assertEqual(self.evaluate('wifiStatus(' + self.observation(**changes) + ')')['kind'], expected)
 

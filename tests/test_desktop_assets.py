@@ -1,15 +1,16 @@
 """Desktop assets must preserve user themes, INI values and recovery state."""
 import io
 import os
-from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from poly_shell import desktop_assets as assets
 from poly_shell.state import ConfigError, Paths
+
+from poly_shell import desktop_assets as assets
 
 
 class DesktopAssetsTests(unittest.TestCase):

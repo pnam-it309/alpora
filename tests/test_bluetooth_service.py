@@ -75,6 +75,31 @@ Device 00:1B:66:AA:BB:CC Keychron K2
         disconn_res = BluetoothService.disconnect("88:C9:E8:12:34:56")
         self.assertTrue(disconn_res)
 
+    @patch("poly_shell.adapters.base.SafeRunner.run")
+    @patch("poly_shell.adapters.base.SafeRunner.is_available")
+    def test_pair_with_pin_and_trust(self, mock_avail, mock_run):
+        mock_avail.return_value = True
+        mock_proc = MagicMock()
+        mock_proc.returncode = 0
+        mock_proc.stdout = "Pairing successful"
+        mock_proc.stderr = ""
+        mock_run.return_value = mock_proc
+
+        res = BluetoothService.pair("88:C9:E8:12:34:56", pin="1234")
+        self.assertTrue(res["success"])
+        mock_run.assert_called_with(
+            ["bluetoothctl", "--timeout", "10", "pair", "88:C9:E8:12:34:56"],
+            timeout=10.0,
+            input_text="1234\n",
+        )
+        self.assertTrue(BluetoothService.trust("88:C9:E8:12:34:56"))
+
+    def test_rejects_invalid_mac_address(self):
+        res = BluetoothService.pair("invalid-mac")
+        self.assertFalse(res["success"])
+        self.assertFalse(BluetoothService.trust("not-a-mac"))
+        self.assertFalse(BluetoothService.connect("not-a-mac"))
+
 
 if __name__ == "__main__":
     unittest.main()

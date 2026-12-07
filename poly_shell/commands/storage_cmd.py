@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Optional
 
 from ..services.storage_service import StorageService, _format_bytes
 

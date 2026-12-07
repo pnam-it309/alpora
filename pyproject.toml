@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alpora"
-version = "1.2.0"
+version = "1.3.0"
 description = "Fast, coherent, multi-theme desktop environment and QuickShell companion for Hyprland"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -27,3 +27,17 @@ dev = [
 [project.scripts]
 poly-shell = "poly_shell.cli:main"
 alpora = "poly_shell.cli:main"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+ignore = [
+    "BLE001",   # Intentional catch-all boundaries in daemon/IPC/best-effort hardware probes
+    "PLW1509",  # preexec_fn used intentionally in single-threaded clipboard watcher
+    "PLW1510",  # subprocess.run callers inspect returncode explicitly
+    "S110",     # Best-effort cleanup/probe fallbacks
+    "SIM117",   # Nested with-statements in tests for readability
+    "TRY004",   # ConfigError/ValueError used uniformly for validation contracts
+]

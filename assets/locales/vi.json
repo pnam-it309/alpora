@@ -1055,5 +1055,16 @@
   "arcade.fish_than_thoai": "Cá rồng Thần thoại",
   "arcade.fish_specs": "{weight} kg · {length} cm",
   "arcade.fish_again": "Nhấp để tiếp tục câu",
-  "arcade.play_again": "Chơi lại"
+  "arcade.play_again": "Chơi lại",
+  "bluetooth.pair_device": "Ghép nối thiết bị Bluetooth",
+  "bluetooth.confirm_passkey": "Xác nhận mã ghép nối khớp với thiết bị:",
+  "bluetooth.enter_pin": "Nhập mã PIN nếu thiết bị yêu cầu (để trống để ghép tự động):",
+  "bluetooth.pairing": "Đang ghép nối...",
+  "bluetooth.confirm": "Xác nhận",
+  "bluetooth.pair": "Ghép nối",
+  "bluetooth.scan": "Quét thiết bị",
+  "bluetooth.scanning": "Đang quét thiết bị xung quanh...",
+  "bluetooth.no_discovered": "Chưa tìm thấy thiết bị Bluetooth nào. Bật chế độ ghép nối trên thiết bị và quét lại.",
+  "day.sync_caldav": "Đồng bộ CalDAV",
+  "day.caldav_synced": "Đã đồng bộ lịch trình với máy chủ CalDAV."
 }

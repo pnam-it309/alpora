@@ -2,17 +2,97 @@
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
+import re
 import shutil
 import tarfile
 import tempfile
 import time
-from typing import Any, Dict
+from pathlib import Path
+from typing import Any
 
-from .state import Paths
+from .state import ConfigError, Paths, atomic_json
 
 RICE_SCHEMA_VERSION = 1
+MAX_MANIFEST_BYTES = 1024 * 1024
+MAX_THEME_BYTES = 1024 * 1024
+MAX_WALLPAPER_BYTES = 32 * 1024 * 1024
+MAX_ARCHIVE_UNCOMPRESSED_BYTES = 40 * 1024 * 1024
+_THEME_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_ALLOWED_WP_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+
+
+def _validate_archive_members(tar: tarfile.TarFile) -> None:
+    total_size = 0
+    for member in tar.getmembers():
+        if member.issym() or member.islnk() or member.ischr() or member.isblk() or member.isfifo():
+            raise ConfigError(f"Unsafe special archive member: {member.name!r}")
+        if member.size < 0:
+            raise ConfigError(f"Invalid negative member size: {member.name!r}")
+        total_size += member.size
+        if total_size > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+            raise ConfigError("Rice archive uncompressed size exceeds limit")
+
+
+def _read_tar_member_bytes(tar: tarfile.TarFile, member: tarfile.TarInfo, max_bytes: int) -> bytes:
+    if not member.isfile():
+        raise ConfigError(f"Unsafe non-regular archive member: {member.name!r}")
+    if member.size < 0 or member.size > max_bytes:
+        raise ConfigError(f"Archive member {member.name!r} exceeds maximum allowed size")
+    stream = tar.extractfile(member)
+    if stream is None:
+        raise ValueError(f"Unable to read {member.name} from archive")
+    data = stream.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ConfigError(f"Archive member {member.name!r} exceeds maximum allowed size")
+    return data
+
+
+def _check_no_control_chars(node: Any) -> None:
+    if isinstance(node, str):
+        if any(c in node for c in "\0\r\n"):
+            raise ConfigError("Control character not allowed in theme.json string values")
+    elif isinstance(node, list):
+        for item in node:
+            _check_no_control_chars(item)
+    elif isinstance(node, dict):
+        for key, val in node.items():
+            if not isinstance(key, str) or any(c in key for c in "\0\r\n"):
+                raise ConfigError("Invalid key in theme.json")
+            _check_no_control_chars(val)
+
+
+def _validate_theme_payload(raw_bytes: bytes) -> dict[str, Any]:
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ConfigError(f"Invalid theme.json in rice package: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError("theme.json must be a JSON object")
+    ident = data.get("theme", data.get("id"))
+    if not isinstance(ident, str) or not _THEME_ID_RE.fullmatch(ident):
+        raise ConfigError("theme.json must contain a valid 'theme' or 'id' identifier")
+    if "schemaVersion" in data and (type(data["schemaVersion"]) is not int or data["schemaVersion"] != 1):
+        raise ConfigError("Unsupported theme.json schemaVersion")
+    if "colorsFromWallpaper" in data and type(data["colorsFromWallpaper"]) is not bool:
+        raise ConfigError("theme.json colorsFromWallpaper must be a boolean")
+    if "palette" in data:
+        palette = data["palette"]
+        if not isinstance(palette, dict) or not palette:
+            raise ConfigError("theme.json palette must be a non-empty object")
+        for key, val in palette.items():
+            if not isinstance(key, str) or not _THEME_ID_RE.fullmatch(key):
+                raise ConfigError("Invalid palette key in theme.json")
+            if not isinstance(val, str) or not _HEX_COLOR_RE.fullmatch(val):
+                raise ConfigError(f"Invalid hex color for palette.{key} in theme.json")
+    if "swatches" in data:
+        swatches = data["swatches"]
+        if not isinstance(swatches, list) or any(
+            not isinstance(c, str) or not _HEX_COLOR_RE.fullmatch(c) for c in swatches
+        ):
+            raise ConfigError("Invalid swatches array in theme.json")
+    _check_no_control_chars(data)
+    return data
 
 
 def export_rice(
@@ -35,7 +115,7 @@ def export_rice(
         temp_dir = Path(tempfile.mkdtemp(prefix="rice-export-"))
 
     try:
-        manifest: Dict[str, Any] = {
+        manifest: dict[str, Any] = {
             "schemaVersion": RICE_SCHEMA_VERSION,
             "name": name,
             "author": author,
@@ -85,27 +165,31 @@ def export_rice(
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def inspect_rice(archive_path: Path | str) -> Dict[str, Any]:
+def inspect_rice(archive_path: Path | str) -> dict[str, Any]:
     """Inspect and return manifest data of an .alpora-rice bundle."""
     archive = Path(archive_path)
     if not archive.exists():
         raise FileNotFoundError(f"Rice archive not found: {archive}")
 
     with tarfile.open(archive, "r:gz") as tar:
+        _validate_archive_members(tar)
         try:
             member = tar.getmember("rice.json")
         except KeyError:
             raise ValueError("Corrupt archive: missing rice.json manifest")
 
-        f = tar.extractfile(member)
-        if not f:
-            raise ValueError("Unable to read rice.json from archive")
-        manifest = json.loads(f.read().decode("utf-8"))
+        raw_manifest = _read_tar_member_bytes(tar, member, MAX_MANIFEST_BYTES)
+        try:
+            manifest = json.loads(raw_manifest.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ConfigError(f"Corrupt archive: invalid rice.json manifest: {exc}") from exc
+        if not isinstance(manifest, dict):
+            raise ConfigError("Corrupt archive: rice.json must be a JSON object")
         manifest["archive_size_bytes"] = archive.stat().st_size
         return manifest
 
 
-def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> Dict[str, Any]:
+def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> dict[str, Any]:
     """Extract and optionally apply a rice archive."""
     manifest = inspect_rice(archive_path)
     archive = Path(archive_path)
@@ -117,30 +201,34 @@ def import_rice(paths: Paths, archive_path: Path | str, apply: bool = True) -> D
     paths.state.mkdir(parents=True, exist_ok=True)
 
     with tarfile.open(archive, "r:gz") as tar:
-        # Extract theme
+        _validate_archive_members(tar)
+        # Extract and validate theme
         try:
             theme_member = tar.getmember("theme.json")
-            f = tar.extractfile(theme_member)
-            if f:
-                (paths.config / "theme.json").write_bytes(f.read())
+            raw_theme = _read_tar_member_bytes(tar, theme_member, MAX_THEME_BYTES)
+            theme_data = _validate_theme_payload(raw_theme)
+            atomic_json(paths.config / "theme.json", theme_data)
         except KeyError:
             pass
 
-        # Extract wallpaper
+        # Extract wallpaper safely (prevent path traversal via manifest wallpaper_file)
         wp_name = manifest.get("wallpaper_file")
-        if wp_name:
+        if isinstance(wp_name, str) and wp_name.strip():
+            safe_wp_name = Path(wp_name).name
+            if safe_wp_name in ("", ".", "..") or safe_wp_name != wp_name.strip():
+                raise ConfigError(f"Unsafe wallpaper filename in rice package: {wp_name!r}")
+            if Path(safe_wp_name).suffix.lower() not in _ALLOWED_WP_SUFFIXES:
+                raise ConfigError(f"Unsupported wallpaper format in rice package: {safe_wp_name!r}")
             try:
-                wp_member = tar.getmember(wp_name)
-                f = tar.extractfile(wp_member)
-                if f:
-                    wp_dir = paths.state / "wallpapers"
-                    wp_dir.mkdir(parents=True, exist_ok=True)
-                    dest_wp = wp_dir / wp_name
-                    dest_wp.write_bytes(f.read())
-                    # Update state
-                    (paths.state / "wallpaper.json").write_text(
-                        json.dumps({"path": str(dest_wp)}), encoding="utf-8"
-                    )
+                wp_member = tar.getmember(safe_wp_name)
+                wp_bytes = _read_tar_member_bytes(tar, wp_member, MAX_WALLPAPER_BYTES)
+                wp_dir = (paths.state / "wallpapers").resolve()
+                wp_dir.mkdir(parents=True, exist_ok=True)
+                dest_wp = (wp_dir / safe_wp_name).resolve()
+                if not dest_wp.is_relative_to(wp_dir) or (wp_dir / safe_wp_name).is_symlink():
+                    raise ConfigError(f"Unsafe wallpaper destination path: {wp_name!r}")
+                dest_wp.write_bytes(wp_bytes)
+                atomic_json(paths.state / "wallpaper.json", {"path": str(dest_wp)})
             except KeyError:
                 pass
 

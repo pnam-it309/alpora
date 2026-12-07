@@ -1,7 +1,7 @@
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 from poly_shell.organizer import organizer
@@ -97,6 +97,28 @@ class OrganizerTests(unittest.TestCase):
         self.assertEqual(fresh_state["events"][0]["time"], "14:00")
         self.assertEqual(fresh_state["events"][0]["remind"], 30)
         self.assertEqual(fresh_state["tasks"][0]["title"], "Verify Display Layout")
+
+    def test_ipc_import_export_containment_and_size_caps(self):
+        with self.assertRaises(ConfigError):
+            organizer(self.paths, "import", {"file": "/etc/passwd"}, ipc=True)
+        with self.assertRaises(ConfigError):
+            organizer(self.paths, "export", {"file": "/etc/alpora-evil.ics"}, ipc=True)
+        with self.assertRaises(ConfigError):
+            organizer(self.paths, "import", {"file": "/tmp/unrelated-outside.ics"}, ipc=True)
+
+        # Symlink export target must be rejected
+        real_file = self.paths.state / "real.ics"
+        real_file.write_text("BEGIN:VCALENDAR\nEND:VCALENDAR\n", encoding="utf-8")
+        sym_file = self.paths.state / "link.ics"
+        sym_file.symlink_to(real_file)
+        with self.assertRaises(ConfigError):
+            organizer(self.paths, "export", {"file": str(sym_file)}, ipc=True)
+
+        # Oversized import file must be rejected
+        huge_ics = self.paths.state / "huge.ics"
+        huge_ics.write_bytes(b"A" * (5 * 1024 * 1024 + 64))
+        with self.assertRaises(ConfigError):
+            organizer(self.paths, "import", {"file": str(huge_ics)}, ipc=True)
 
 
 if __name__ == "__main__": unittest.main()

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from ..core.rice_package import export_rice, import_rice, inspect_rice
 from ..core.state import Paths

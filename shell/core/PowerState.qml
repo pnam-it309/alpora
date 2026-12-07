@@ -26,8 +26,7 @@ Singleton {
     function execute(action: string): void {
         close();
         if (action === "lock") {
-            const home = Quickshell.env("HOME") || "";
-            IpcClient.exec(["hyprlock", "-c", home + "/.config/hypr/hyprlock.conf"]);
+            Session.launch("lock");
         } else if (action === "suspend") {
             IpcClient.exec(["systemctl", "suspend"]);
         } else if (action === "reboot") {

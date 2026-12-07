@@ -5,7 +5,6 @@ import "../logic/StatusLogic.js" as StatusLogic
 import "../theme" as PolyTheme
 import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell
 import Quickshell.Networking
 
 ScrollView {
@@ -22,7 +21,7 @@ ScrollView {
     clip: true
     contentWidth: availableWidth
     function terminal(args: var): void {
-        Quickshell.execDetached((Session.settings.apps.terminal || ["kitty"]).concat(["-e"]).concat(args));
+        Session.launchCommand("", (Session.settings.apps.terminal || ["kitty"]).concat(["-e"]).concat(args));
     }
     onPageChanged: {
         selectedNetwork = null;

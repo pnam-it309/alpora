@@ -98,6 +98,121 @@ class TestCompositorAdapters(unittest.TestCase):
             adapter = get_compositor_adapter()
             self.assertEqual(adapter, GenericWlrootsAdapter)
 
+    @patch("poly_shell.adapters.base.SafeRunner.run")
+    def test_generic_wlroots_niri_fallbacks(self, mock_run):
+        import json
+        responses = {
+            ("niri", "msg", "-j", "outputs"): json.dumps({
+                "DP-2": {
+                    "id": 3,
+                    "name": "DP-2",
+                    "modes": [{"width": 1920, "height": 1080, "refresh_rate": 75000}],
+                    "current_mode": 0,
+                    "logical": {"width": 1920, "height": 1080},
+                    "focused": True,
+                }
+            }),
+            ("niri", "msg", "-j", "workspaces"): json.dumps([
+                {"idx": 1, "name": "work", "output": "DP-2", "is_focused": True, "is_urgent": False}
+            ]),
+            ("niri", "msg", "-j", "windows"): json.dumps([
+                {"id": 99, "title": "Alacritty", "app_id": "Alacritty", "workspace_id": 1, "is_floating": False, "is_focused": True}
+            ]),
+        }
+
+        def fake_run(cmd, timeout=3.0, check=False):
+            proc = MagicMock()
+            proc.returncode = 0
+            proc.stdout = responses.get(tuple(cmd), "")
+            return proc
+
+        mock_run.side_effect = fake_run
+
+        with patch("poly_shell.adapters.base.SafeRunner.is_available", side_effect=lambda b: b == "niri"):
+            monitors = GenericWlrootsAdapter.get_monitors()
+            self.assertEqual(len(monitors), 1)
+            self.assertEqual(monitors[0]["name"], "DP-2")
+            self.assertEqual(monitors[0]["refreshRate"], 75.0)
+
+            workspaces = GenericWlrootsAdapter.get_workspaces()
+            self.assertEqual(len(workspaces), 1)
+            self.assertEqual(workspaces[0]["name"], "work")
+            self.assertTrue(workspaces[0]["active"])
+
+            clients = GenericWlrootsAdapter.get_clients()
+            self.assertEqual(len(clients), 1)
+            self.assertEqual(clients[0]["class_name"], "Alacritty")
+            self.assertTrue(GenericWlrootsAdapter.dispatch("focus-workspace", "1"))
+
+    @patch("poly_shell.adapters.base.SafeRunner.run")
+    def test_generic_wlroots_wlr_randr_fallback(self, mock_run):
+        import json
+        mock_proc = MagicMock()
+        mock_proc.returncode = 0
+        mock_proc.stdout = json.dumps([
+            {"name": "HDMI-A-1", "enabled": True, "modes": [{"width": 3840, "height": 2160, "refresh": 60.0, "current": True}]}
+        ])
+        mock_run.return_value = mock_proc
+
+        with patch("poly_shell.adapters.base.SafeRunner.is_available", side_effect=lambda b: b == "wlr-randr"):
+            monitors = GenericWlrootsAdapter.get_monitors()
+            self.assertEqual(len(monitors), 1)
+            self.assertEqual(monitors[0]["name"], "HDMI-A-1")
+            self.assertEqual(monitors[0]["width"], 3840)
+            self.assertEqual(monitors[0]["refreshRate"], 60.0)
+
+    @patch("poly_shell.adapters.base.SafeRunner.run")
+    def test_generic_wlroots_falls_through_when_swaymsg_unavailable_at_runtime(self, mock_run):
+        import json
+
+        def fake_run(cmd, timeout=3.0, check=False):
+            proc = MagicMock()
+            if cmd[0] == "swaymsg":
+                proc.returncode = 1
+                proc.stdout = ""
+                return proc
+            if cmd[:3] == ["niri", "msg", "-j"]:
+                proc.returncode = 0
+                if cmd[3] == "outputs":
+                    proc.stdout = json.dumps([
+                        {
+                            "id": 4,
+                            "name": "eDP-1",
+                            "modes": [{"width": 1920, "height": 1200, "refresh_rate": 60000}],
+                            "current_mode": 0,
+                            "logical": {"width": 1920, "height": 1200},
+                            "focused": True,
+                        }
+                    ])
+                elif cmd[3] == "workspaces":
+                    proc.stdout = json.dumps([{"idx": 1, "name": "main", "output": "eDP-1", "is_focused": True}])
+                elif cmd[3] == "windows":
+                    proc.stdout = json.dumps([{"id": 7, "title": "Foot", "app_id": "foot", "workspace_id": 1, "is_focused": True}])
+                return proc
+            if cmd[:3] == ["niri", "msg", "action"]:
+                proc.returncode = 0
+                proc.stdout = ""
+                return proc
+            proc.returncode = 1
+            proc.stdout = ""
+            return proc
+
+        mock_run.side_effect = fake_run
+
+        with patch("poly_shell.adapters.base.SafeRunner.is_available", return_value=True):
+            monitors = GenericWlrootsAdapter.get_monitors()
+            self.assertEqual(len(monitors), 1)
+            self.assertEqual(monitors[0]["name"], "eDP-1")
+            self.assertEqual(len(GenericWlrootsAdapter.get_workspaces()), 1)
+            self.assertEqual(len(GenericWlrootsAdapter.get_clients()), 1)
+            self.assertTrue(GenericWlrootsAdapter.dispatch("focus-workspace", "1"))
+
+        with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "niri"}), \
+             patch("poly_shell.adapters.base.SafeRunner.is_available", return_value=True):
+            mock_run.reset_mock()
+            GenericWlrootsAdapter.get_monitors()
+            self.assertEqual(mock_run.call_args_list[0].args[0][0], "niri")
+
 
 if __name__ == "__main__":
     unittest.main()

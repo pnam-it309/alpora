@@ -1,7 +1,8 @@
 """Abstract base interface for Wayland compositor adapters."""
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from typing import Any, Sequence
+from typing import Any
 
 
 class BaseCompositorAdapter(ABC):

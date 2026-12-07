@@ -1,11 +1,9 @@
 """CLI command handler for Windows .EXE compatibility and app installers."""
 import argparse
-import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Optional
+from pathlib import Path
 
 from ..system.wine_apps import (
     KNOWN_PRESETS,

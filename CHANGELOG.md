@@ -1,5 +1,22 @@
 # Changelog
 
+## [v1.3.0] — 2026-12-04 — Multi-Compositor, Notification Center, Nix Flake & Reliability Release
+
+### Key Highlights & Superpowers
+
+#### Multi-Compositor Abstraction & Headless Verification
+- **Generic wlroots / Sway / Niri Adapter**: Enhanced `GenericWlrootsAdapter` with active session detection (`NIRI_SOCKET`, `SWAYSOCK`, `XDG_CURRENT_DESKTOP`) and automatic `niri` / `wlr-randr` fallback when `swaymsg` is unavailable.
+- **Headless Session Testing**: Added `tests/test_headless_session.py` verifying daemon lifecycle, Unix socket IPC, `doctor`, and `widget list` without GUI hardware.
+
+#### Notification Center & IPC Event Bus
+- **Notification History Ring Buffer**: Persistent notification history with per-app grouping, deduplication, mark-as-read, and real-time `notifications.updated` IPC broadcasts (`NotificationCenter.qml`).
+
+#### Packaging, Code Quality & Architecture
+- **Nix Flake Support**: Added `flake.nix` providing reproducible `packages.default`, `apps.default`, and `devShells.default`.
+- **Zero-Error Ruff Gate & Clean Architecture**: Resolved all 885 project-wide Ruff lint findings, eliminated the `desktop.py <-> network_controls.py` import cycle, fixed `test_ipc_server_broadcast` hangs, and synchronized `Poly Shell 1.3.0` version reporting and documentation.
+- **Systemd `session.slice` Assignment**: Added `Slice=session.slice` to `poly-shell.service` so systemd runs the desktop shell in the session slice rather than `app.slice`, updated `poly-shell install` to upgrade unmodified unit files from previous releases while still refusing hand-edited units, and ensured `poly-shell restart` and `stop` run `daemon-reload` before stopping.
+- **Transient Per-App Systemd Units (`app.slice` / `session.slice`)**: Routed shell app, terminal, and `xdg-open` launches through `Session.launchEntry` and `Session.launchCommand` (`AppLaunch.js`) as transient `app-alpora-<AppID>@<RANDOM>.service` units with `ExitType=cgroup` (`app.slice` for apps, `session.slice` for `lock`).
+
 ## [v1.2.0] — 2026-11-28 — Interactive Displays, iCal Sync, GameMode & Desktop Arcade Release
 
 ### Key Highlights & Superpowers

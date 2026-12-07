@@ -1,12 +1,14 @@
 """Arch setup must preserve personal configs and recover from partial writes."""
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+from poly_shell.state import ConfigError, Paths, read_object, update_session
+
 from poly_shell import bootstrap, themes
-from poly_shell.state import ConfigError, Paths, update_session, read_object
 
 ROOT=Path(__file__).resolve().parents[1]
 

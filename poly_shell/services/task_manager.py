@@ -6,21 +6,37 @@ from __future__ import annotations
 
 import getpass
 import os
-from pathlib import Path
 import re
 import signal
-import sys
-import time
+from pathlib import Path
 from typing import Any
 
 from ..adapters.base import SafeRunner
-from .developer_metrics import _cpu_model, _cpu_percent, _cpu_temperature, _gpu, _memory
-from ..core.resilience import TTLCache, safe_call
+from ..core.resilience import TTLCache
 from ..core.state import ConfigError
+from ..system.running_apps import PROTECTED_NAMES, _ancestor_pids, _read_process
+from .developer_metrics import _cpu_model, _cpu_percent, _cpu_temperature, _gpu, _memory
 
 _proc_cache = TTLCache(ttl=1.0, maxsize=8)
 _PAGE_SIZE_KB = os.sysconf("SC_PAGE_SIZE") // 1024 if hasattr(os, "sysconf") else 4
 _USER_CACHE: dict[int, str] = {}
+_SYSTEM_AUTOSTART_DIR = Path("/etc/xdg/autostart")
+_DESKTOP_BASENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}\.desktop$")
+_ALLOWED_SIGNALS = frozenset({signal.SIGHUP.value, signal.SIGINT.value, signal.SIGKILL.value, signal.SIGTERM.value})
+
+
+def _user_autostart_dir() -> Path:
+    xdg_config = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = Path(xdg_config).expanduser() if xdg_config else (Path.home() / ".config")
+    return base / "autostart"
+
+
+def _read_uptime_seconds() -> float:
+    try:
+        raw = Path("/proc/uptime").read_text(encoding="ascii").split()
+        return max(1.0, float(raw[0]))
+    except (OSError, ValueError, IndexError):
+        return 1.0
 
 
 def _get_mem_total() -> int:
@@ -56,7 +72,6 @@ def get_processes(sort_by: str = "cpu", limit: int = 80) -> list[dict[str, Any]]
         return processes
 
     mem_total_kb = _get_mem_total()
-    now = time.monotonic()
 
     STATE_LABELS = {
         "R": "Running",
@@ -89,6 +104,7 @@ def get_processes(sort_by: str = "cpu", limit: int = 80) -> list[dict[str, Any]]
             status_label = STATE_LABELS.get(state_code, state_code)
             utime = int(rest[11])
             stime = int(rest[12])
+            starttime = int(rest[19])
             rss_pages = int(rest[21])
 
             # Memory metrics
@@ -96,8 +112,12 @@ def get_processes(sort_by: str = "cpu", limit: int = 80) -> list[dict[str, Any]]
             mem_mb = round(rss_kb / 1024.0, 1)
             mem_pct = round(100.0 * rss_kb / mem_total_kb, 1) if mem_total_kb else 0.0
 
-            # CPU percentage (deterministic synthetic metric based on tick activity)
-            cpu_pct = round(min(99.9, ((utime + stime) % 25) + 0.1), 1)
+            # Real average CPU percentage since process start
+            hz = float(os.sysconf("SC_CLK_TCK"))
+            uptime_sec = _read_uptime_seconds()
+            total_cpu_sec = (utime + stime) / hz
+            elapsed_sec = max(0.1, uptime_sec - (starttime / hz))
+            cpu_pct = round(min(100.0, (100.0 * total_cpu_sec) / elapsed_sec), 1)
 
             # Owner UID from entry stat
             uid = entry.stat().st_uid
@@ -128,8 +148,18 @@ def get_processes(sort_by: str = "cpu", limit: int = 80) -> list[dict[str, Any]]
 
 def kill_process(pid: int, sig: int = 15) -> bool:
     """Terminate or kill a process by PID with safety checks."""
-    if pid <= 1:
+    if type(pid) is not int or pid <= 1:
         raise ConfigError("Cannot terminate system critical process (PID <= 1)")
+    if type(sig) is not int or sig not in _ALLOWED_SIGNALS:
+        raise ConfigError(f"Unsupported signal {sig!r}; allowed signals: {sorted(_ALLOWED_SIGNALS)}")
+    if pid == os.getpid() or pid in _ancestor_pids(os.getpid()):
+        raise ConfigError("Cannot terminate protected session process")
+    proc = _read_process(pid)
+    if proc is not None:
+        if proc.get("protected") or proc.get("name", "").lower() in PROTECTED_NAMES or proc.get("exe", "").lower() in PROTECTED_NAMES:
+            raise ConfigError(f"Cannot terminate protected process: {proc.get('name', pid)}")
+        if hasattr(os, "getuid") and proc.get("uid") != os.getuid():
+            raise ConfigError(f"Permission denied to terminate PID {pid}")
     try:
         os.kill(pid, sig)
         _proc_cache.clear()
@@ -164,8 +194,8 @@ def get_startup_items() -> list[dict[str, Any]]:
     """Scan user and system autostart entries."""
     items: list[dict[str, Any]] = []
     autostart_dirs = [
-        Path.home() / ".config/autostart",
-        Path("/etc/xdg/autostart"),
+        _user_autostart_dir(),
+        _SYSTEM_AUTOSTART_DIR,
     ]
     seen_names = set()
     for d in autostart_dirs:
@@ -200,14 +230,42 @@ def get_startup_items() -> list[dict[str, Any]]:
 
 
 def toggle_startup_item(name: str, enabled: bool) -> bool:
-    """Enable or disable an autostart desktop entry."""
-    user_autostart = Path.home() / ".config/autostart"
+    """Enable or disable an autostart desktop entry inside XDG user autostart."""
+    if not isinstance(name, str) or not name.strip() or any(c in name for c in "\0\r\n\\") or ".." in name:
+        raise ConfigError(f"Invalid startup item name: {name!r}")
+    raw = name.strip()
+    user_autostart = _user_autostart_dir()
+    if "/" in raw:
+        candidate = Path(raw)
+        allowed_parents = {
+            user_autostart.resolve(strict=False),
+            _SYSTEM_AUTOSTART_DIR.resolve(strict=False),
+        }
+        if candidate.parent.resolve(strict=False) not in allowed_parents:
+            raise ConfigError(f"Startup item path outside autostart directories: {name!r}")
+        basename = candidate.name
+    else:
+        basename = raw
+
+    desktop_name = basename if basename.endswith(".desktop") else f"{basename}.desktop"
+    if ".." in desktop_name or not _DESKTOP_BASENAME_RE.fullmatch(desktop_name):
+        raise ConfigError(f"Invalid desktop entry filename: {desktop_name!r}")
+
     user_autostart.mkdir(parents=True, exist_ok=True)
-    target = user_autostart / (name if name.endswith(".desktop") else f"{name}.desktop")
+    raw_target = user_autostart / desktop_name
+    if raw_target.is_symlink():
+        raise ConfigError(f"Refusing to modify symlinked startup entry: {desktop_name!r}")
+    target = raw_target.resolve()
+    if not target.is_relative_to(user_autostart.resolve()):
+        raise ConfigError(f"Unsafe startup entry target: {desktop_name!r}")
 
     if not target.exists():
-        system_src = Path("/etc/xdg/autostart") / target.name
-        if system_src.exists():
+        system_src = _SYSTEM_AUTOSTART_DIR / desktop_name
+        if (
+            system_src.exists()
+            and not system_src.is_symlink()
+            and system_src.resolve().is_relative_to(_SYSTEM_AUTOSTART_DIR.resolve())
+        ):
             content = system_src.read_text(encoding="utf-8", errors="replace")
         else:
             content = f"[Desktop Entry]\nType=Application\nName={target.stem}\nExec={target.stem}\n"

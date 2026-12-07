@@ -5,10 +5,10 @@ import colorsys
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
+from pathlib import Path
 
-from ..core.state import ConfigError, Paths, ROOT
+from ..core.state import ROOT, ConfigError, Paths
 
 HEX = re.compile(r'#[0-9a-fA-F]{6}')
 KEYS = ('background', 'surface', 'text', 'muted', 'accent', 'secondary', 'cool', 'border')

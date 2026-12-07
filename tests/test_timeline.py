@@ -1,10 +1,17 @@
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from poly_shell.state import (
+    ConfigError,
+    Paths,
+    atomic_json,
+    read_object,
+    update_session,
+)
+
 from poly_shell import themes, timeline
-from poly_shell.state import Paths, ConfigError, atomic_json, read_object, update_session
 
 
 class TimelineTests(unittest.TestCase):

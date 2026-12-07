@@ -26,7 +26,12 @@ Singleton {
         return item.entry ? AppCatalog.iconSource(item.entry) : Quickshell.iconPath(item.name, "application-x-executable");
     }
     function focus(window: var): void {
-        if (!window || !Hyprland.toplevels.values.some(t => "0x" + t.address.replace(/^0x/, "") === window.address)) return;
+        if (!window) return;
+        if (!WindowTracker.isHyprland) {
+            WindowTracker.focus(window);
+            return;
+        }
+        if (!Hyprland.toplevels.values.some(t => "0x" + t.address.replace(/^0x/, "") === window.address)) return;
         const command = Geometry.dispatch("focus", window.workspace, window.address, Hyprland.usingLua);
         if (command) {
             if (dismissDockLauncher()) { pendingFocus = command; focusDelay.restart(); }
@@ -37,7 +42,7 @@ Singleton {
         const item = group(id);
         if (!item || !item.entry || launchingId === id) return;
         dismissDockLauncher();
-        launchingId = id; launchCooldown.restart(); item.entry.execute();
+        launchingId = id; launchCooldown.restart(); Session.launchEntry(item.entry);
     }
     function activate(id: string): void {
         const item = group(id);
@@ -53,6 +58,10 @@ Singleton {
     }
     function restore(window: var): void {
         if (!window) return;
+        if (!WindowTracker.isHyprland) {
+            WindowTracker.focus(window);
+            return;
+        }
         // Move window from special:minimized to current workspace and focus
         if (Hyprland.usingLua) {
             Hyprland.dispatch('hl.dsp.window.move({ workspace = "current", silent = false })');

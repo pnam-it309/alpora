@@ -1,10 +1,10 @@
 """A saved, cyclic time-of-day position; the shell blends images in memory."""
 import os
-from pathlib import Path
 import signal
 import subprocess
+from pathlib import Path
 
-from ..core.state import ConfigError, ROOT, atomic_json, read_object, state_lock
+from ..core.state import ROOT, ConfigError, atomic_json, read_object, state_lock
 
 DEFAULT_MINUTE = 1110
 STOPS = ((0, 'night', 'Night'), (330, 'dawn', 'Dawn'),

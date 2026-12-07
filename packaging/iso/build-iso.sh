@@ -35,6 +35,7 @@ fi
 
 # Prepare Live Desktop airootfs structure & dotfiles
 echo "Preparing Live Desktop skel & dotfiles..."
+rm -rf "${SCRIPT_DIR}/airootfs/opt/alpora"
 mkdir -p "${SCRIPT_DIR}/airootfs/etc/skel/.config/hypr"
 mkdir -p "${SCRIPT_DIR}/airootfs/etc/skel/.config/kitty"
 mkdir -p "${SCRIPT_DIR}/airootfs/etc/skel/.config/foot"
@@ -52,16 +53,31 @@ fi
 
 # Bundle local ALPORA project into live filesystem /opt/alpora
 if command -v rsync >/dev/null 2>&1; then
-    rsync -a --exclude='.git' --exclude='packaging/iso/work' --exclude='packaging/iso/out' \
+    rsync -a \
+        --exclude='.git' \
+        --exclude='packaging/iso/work' \
+        --exclude='packaging/iso/out' \
+        --exclude='graphify-out' \
+        --exclude='__pycache__' \
+        --exclude='.pytest_cache' \
         "${PROJECT_ROOT}/" "${SCRIPT_DIR}/airootfs/opt/alpora/"
 fi
 
-# Link poly-shell & alpora-fetch
-ln -sf /opt/alpora/bin/poly-shell "${SCRIPT_DIR}/airootfs/usr/local/bin/poly-shell"
-ln -sf /opt/alpora/bin/alpora-fetch "${SCRIPT_DIR}/airootfs/usr/local/bin/alpora-fetch"
-ln -sf /opt/alpora/shell "${SCRIPT_DIR}/airootfs/etc/skel/.config/quickshell/poly-shell"
+# Install real executable wrappers in /usr/local/bin rather than dangling symlinks
+# so mkarchiso file_permissions validates paths cleanly inside airootfs.
+for cmd_name in poly-shell alpora-fetch; do
+    rm -f "${SCRIPT_DIR}/airootfs/usr/local/bin/${cmd_name}"
+    cat > "${SCRIPT_DIR}/airootfs/usr/local/bin/${cmd_name}" <<EOF
+#!/usr/bin/env bash
+exec /opt/alpora/bin/${cmd_name} "\$@"
+EOF
+    chmod 0755 "${SCRIPT_DIR}/airootfs/usr/local/bin/${cmd_name}"
+done
+ln -sfn /opt/alpora/shell "${SCRIPT_DIR}/airootfs/etc/skel/.config/quickshell/poly-shell"
 
-chmod +x "${SCRIPT_DIR}/airootfs/usr/local/bin/"* || true
+chmod +x "${SCRIPT_DIR}/airootfs/opt/alpora/bin/"* \
+    "${SCRIPT_DIR}/airootfs/opt/alpora/install/"*.sh \
+    "${SCRIPT_DIR}/airootfs/opt/alpora/scripts/"*.sh 2>/dev/null || true
 chmod +x "${SCRIPT_DIR}/airootfs/root/"*.sh 2>/dev/null || true
 
 echo "Starting mkarchiso build..."

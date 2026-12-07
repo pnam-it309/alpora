@@ -1,6 +1,6 @@
 """Hardware Domain Contracts: Audio, Network, Power, and Display DTOs."""
 from dataclasses import dataclass, field
-from typing import List, Optional
+
 from .base import BaseDTO
 
 
@@ -26,9 +26,9 @@ class AudioStateDTO(BaseDTO):
     muted: bool = False
     mic_volume: float = 1.0
     mic_muted: bool = False
-    output_device: Optional[AudioDeviceDTO] = None
-    input_device: Optional[AudioDeviceDTO] = None
-    streams: List[AudioDeviceDTO] = field(default_factory=list)
+    output_device: AudioDeviceDTO | None = None
+    input_device: AudioDeviceDTO | None = None
+    streams: list[AudioDeviceDTO] = field(default_factory=list)
 
 
 @dataclass
@@ -90,12 +90,12 @@ class GameModeDTO(BaseDTO):
     """Game performance mode, CPU governor and compositor optimizations."""
 
     enabled: bool = False
-    active_game: Optional[str] = None
+    active_game: str | None = None
     cpu_governor: str = "balanced"
     animations_disabled: bool = False
     blur_disabled: bool = False
     gamemode_available: bool = False
-    optimizations: List[str] = field(default_factory=list)
+    optimizations: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -106,7 +106,7 @@ class PhoneDeviceDTO(BaseDTO):
     name: str
     is_reachable: bool = False
     is_trusted: bool = True
-    battery: Optional[int] = None
+    battery: int | None = None
     is_charging: bool = False
 
 
@@ -115,8 +115,8 @@ class PhoneStateDTO(BaseDTO):
     """Ecosystem connectivity status across paired mobile devices."""
 
     available: bool = False
-    devices: List[PhoneDeviceDTO] = field(default_factory=list)
-    active_device_id: Optional[str] = None
+    devices: list[PhoneDeviceDTO] = field(default_factory=list)
+    active_device_id: str | None = None
 
 
 @dataclass
@@ -134,7 +134,7 @@ class SecurityAuditDTO(BaseDTO):
     swappiness: int = 60
     max_map_count: int = 65530
     ipc_socket_secure: bool = True
-    recommendations: List[str] = field(default_factory=list)
+    recommendations: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -148,7 +148,7 @@ class StoragePartitionDTO(BaseDTO):
     free_bytes: int
     percent_used: float
     is_btrfs: bool = False
-    subvolume_name: Optional[str] = None
+    subvolume_name: str | None = None
 
 
 @dataclass
@@ -157,7 +157,7 @@ class StorageCleanResultDTO(BaseDTO):
 
     freed_bytes: int = 0
     freed_human: str = "0 B"
-    cleaned_targets: List[str] = field(default_factory=list)
+    cleaned_targets: list[str] = field(default_factory=list)
     success: bool = True
 
 
@@ -165,7 +165,7 @@ class StorageCleanResultDTO(BaseDTO):
 class StorageOverviewDTO(BaseDTO):
     """Holistic view of system partitions, dynamic pools, and cache sizes."""
 
-    partitions: List[StoragePartitionDTO] = field(default_factory=list)
+    partitions: list[StoragePartitionDTO] = field(default_factory=list)
     has_btrfs_pool: bool = False
     pacman_cache_bytes: int = 0
     journal_log_bytes: int = 0
@@ -197,8 +197,8 @@ class DevToolboxDTO(BaseDTO):
     total_tools: int = 0
     installed_tools: int = 0
     total_size_bytes: int = 0
-    tools: List[DevCliToolDTO] = field(default_factory=list)
-    path_issues: List[str] = field(default_factory=list)
+    tools: list[DevCliToolDTO] = field(default_factory=list)
+    path_issues: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -219,7 +219,7 @@ class SnapshotOverviewDTO(BaseDTO):
     available: bool = False
     config_name: str = "root"
     count: int = 0
-    snapshots: List[SnapshotItemDTO] = field(default_factory=list)
+    snapshots: list[SnapshotItemDTO] = field(default_factory=list)
 
 
 @dataclass
@@ -242,7 +242,7 @@ class AppPrivacyReportDTO(BaseDTO):
     total_apps: int = 0
     isolated_apps: int = 0
     exposed_apps: int = 0
-    apps: List[AppPermissionDTO] = field(default_factory=list)
+    apps: list[AppPermissionDTO] = field(default_factory=list)
 
 
 @dataclass
@@ -252,7 +252,7 @@ class WorkspaceMemoryDTO(BaseDTO):
     workspace_id: int
     total_rss_mb: float = 0.0
     app_count: int = 0
-    apps: List[str] = field(default_factory=list)
+    apps: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -274,7 +274,7 @@ class MemoryStateDTO(BaseDTO):
     psi_some_avg10: float = 0.0
     psi_full_avg10: float = 0.0
     is_thrashing: bool = False
-    workspaces: List[WorkspaceMemoryDTO] = field(default_factory=list)
+    workspaces: list[WorkspaceMemoryDTO] = field(default_factory=list)
 
 
 

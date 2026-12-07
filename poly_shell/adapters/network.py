@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, ClassVar
+
 from .base import SafeRunner
 
 
 class NetworkAdapter:
     """Encapsulates interaction with NetworkManager, rfkill, and bluetoothctl."""
 
-    _cached_radio: dict[str, bool] = {"wifi": False, "wwan": False}
+    _cached_radio: ClassVar[dict[str, bool]] = {"wifi": False, "wwan": False}
     _radio_cached_at: float = 0.0
 
     @classmethod
@@ -44,6 +45,26 @@ class NetworkAdapter:
                 cls._radio_cached_at = now
                 return cls._cached_radio
         return cls._cached_radio
+
+    @classmethod
+    def get_connection_status(cls) -> dict[str, Any]:
+        """Return actual connectivity and Wi-Fi connection status via nmcli."""
+        if not cls.is_nm_available():
+            return {"connectivity": "none", "wifi_connected": False}
+        res = SafeRunner.run(["nmcli", "-t", "-f", "TYPE,STATE", "device", "status"], timeout=3.0)
+        wifi_connected = False
+        any_connected = False
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                parts = line.strip().split(":", 1)
+                if len(parts) == 2 and parts[1].strip() == "connected":
+                    any_connected = True
+                    if parts[0].strip() == "wifi":
+                        wifi_connected = True
+        return {
+            "connectivity": "full" if any_connected else "none",
+            "wifi_connected": wifi_connected,
+        }
 
     @classmethod
     def set_wifi_enabled(cls, enabled: bool) -> bool:

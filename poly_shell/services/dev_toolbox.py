@@ -4,16 +4,18 @@ from __future__ import annotations
 import json
 import logging
 import os
-from pathlib import Path
+import re
 import shutil
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any
 
 from ..contracts.hardware import DevCliToolDTO, DevToolboxDTO
 from ..core.service import BaseService
 
 logger = logging.getLogger(__name__)
+_VALID_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
-CURATED_CATALOG: Dict[str, Dict[str, Any]] = {
+CURATED_CATALOG: dict[str, dict[str, Any]] = {
     "lazygit": {
         "description": "Simple terminal UI for git commands",
         "category": "git",
@@ -71,7 +73,7 @@ CURATED_CATALOG: Dict[str, Dict[str, Any]] = {
 class DevToolboxService(BaseService):
     """Domain service managing isolated developer CLIs in ~/.alpora/dev."""
 
-    def __init__(self, root_dir: Optional[Path] = None):
+    def __init__(self, root_dir: Path | None = None):
         super().__init__("dev_toolbox")
         self.root_dir = root_dir or (Path.home() / ".alpora" / "dev")
         self.bin_dir = self.root_dir / "bin"
@@ -96,7 +98,7 @@ class DevToolboxService(BaseService):
         self.bin_dir.mkdir(parents=True, exist_ok=True, mode=0o755)
         self.packages_dir.mkdir(parents=True, exist_ok=True, mode=0o755)
 
-    def _load_registry(self) -> Dict[str, Any]:
+    def _load_registry(self) -> dict[str, Any]:
         """Read registry.json safely."""
         if not self.registry_file.exists():
             return {}
@@ -105,7 +107,7 @@ class DevToolboxService(BaseService):
         except (OSError, ValueError):
             return {}
 
-    def _save_registry(self, data: Dict[str, Any]) -> None:
+    def _save_registry(self, data: dict[str, Any]) -> None:
         """Save registry.json atomically."""
         self._ensure_dirs()
         tmp = self.registry_file.with_suffix(".tmp")
@@ -123,12 +125,12 @@ class DevToolboxService(BaseService):
         self._ensure_dirs()
         reg = self._load_registry()
         in_path = self.is_in_path()
-        path_issues: List[str] = []
+        path_issues: list[str] = []
 
         if not in_path:
             path_issues.append(f"'{self.bin_dir}' chưa có trong biến môi trường $PATH. Thêm vào ~/.bashrc.")
 
-        tools: List[DevCliToolDTO] = []
+        tools: list[DevCliToolDTO] = []
         installed_count = 0
         total_size = 0
 
@@ -188,7 +190,7 @@ class DevToolboxService(BaseService):
             path_issues=path_issues,
         )
 
-    def install_tool(self, name: str) -> Dict[str, Any]:
+    def install_tool(self, name: str) -> dict[str, Any]:
         """Integrate tool into ~/.alpora/dev/bin via symlink or local sandbox."""
         self._ensure_dirs()
         meta = CURATED_CATALOG.get(name)
@@ -256,27 +258,46 @@ class DevToolboxService(BaseService):
         except OSError as exc:
             return {"success": False, "error": f"Lỗi cài đặt: {exc}"}
 
-    def remove_tool(self, name: str) -> Dict[str, Any]:
+    def remove_tool(self, name: str) -> dict[str, Any]:
         """Cleanly remove managed tool and its symlinks."""
-        meta = CURATED_CATALOG.get(name)
-        cmd_exec = meta.get("cmd_name", name) if meta else name
+        if not isinstance(name, str) or not _VALID_TOOL_NAME_RE.fullmatch(name) or ".." in name:
+            return {"success": False, "error": f"Tên tool không hợp lệ: {name!r}"}
 
+        reg = self._load_registry()
+        meta = CURATED_CATALOG.get(name)
+        if meta is None and name not in reg:
+            return {"success": False, "error": f"Không tìm thấy tool '{name}' trong ALPORA Dev Hub."}
+
+        cmd_exec = meta.get("cmd_name", name) if meta else name
+        if not isinstance(cmd_exec, str) or not _VALID_TOOL_NAME_RE.fullmatch(cmd_exec) or ".." in cmd_exec:
+            return {"success": False, "error": f"Tên lệnh không hợp lệ cho '{name}'."}
+
+        bin_root = self.bin_dir.resolve()
+        pkgs_root = self.packages_dir.resolve()
         link_target = self.bin_dir / (cmd_exec + (".exe" if os.name == "nt" else ""))
         bat_target = self.bin_dir / f"{cmd_exec}.cmd"
         pkg_dir = self.packages_dir / name
 
+        if link_target.parent.resolve(strict=False) != bin_root or bat_target.parent.resolve(strict=False) != bin_root:
+            return {"success": False, "error": f"Đường dẫn binary nằm ngoài phạm vi quản lý: '{name}'"}
+        resolved_pkg = pkg_dir.resolve(strict=False)
+        if resolved_pkg == pkgs_root or not resolved_pkg.is_relative_to(pkgs_root):
+            return {"success": False, "error": f"Đường dẫn package nằm ngoài phạm vi quản lý: '{name}'"}
+
         removed = False
-        if link_target.exists():
+        if link_target.is_symlink() or link_target.exists():
             link_target.unlink()
             removed = True
-        if bat_target.exists():
+        if bat_target.is_symlink() or bat_target.exists():
             bat_target.unlink()
             removed = True
-        if pkg_dir.exists():
+        if pkg_dir.is_symlink():
+            pkg_dir.unlink()
+            removed = True
+        elif pkg_dir.exists():
             shutil.rmtree(str(pkg_dir), ignore_errors=True)
             removed = True
 
-        reg = self._load_registry()
         if name in reg:
             del reg[name]
             self._save_registry(reg)
@@ -286,10 +307,10 @@ class DevToolboxService(BaseService):
             return {"success": True, "message": f"Đã gỡ bỏ sạch sẽ CLI tool '{name}'."}
         return {"success": False, "error": f"Không tìm thấy tool '{name}' trong ALPORA Dev Hub."}
 
-    def doctor(self) -> Dict[str, Any]:
+    def doctor(self) -> dict[str, Any]:
         """Diagnose PATH issues, orphaned symlinks, and broken tools."""
         self._ensure_dirs()
-        broken_links: List[str] = []
+        broken_links: list[str] = []
 
         try:
             for item in self.bin_dir.iterdir():
@@ -308,12 +329,14 @@ class DevToolboxService(BaseService):
             "healthy": in_path and len(broken_links) == 0,
         }
 
-    def export_stack(self, output_file: Optional[str] = None) -> Dict[str, Any]:
+    def export_stack(self, output_file: str | None = None) -> dict[str, Any]:
         """Export all installed tools to reproducible JSON profile."""
+        from .. import __version__
+
         status = self.get_status()
         installed = [t.to_dict() for t in status.tools if t.installed]
         data = {
-            "alpora_version": "1.1.0",
+            "alpora_version": __version__,
             "installed_count": len(installed),
             "tools": installed,
         }
@@ -321,7 +344,7 @@ class DevToolboxService(BaseService):
             Path(output_file).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         return data
 
-    def import_stack(self, stack_file: str) -> Dict[str, Any]:
+    def import_stack(self, stack_file: str) -> dict[str, Any]:
         """Batch install tools from an exported profile JSON."""
         path = Path(stack_file)
         if not path.exists():
@@ -339,7 +362,7 @@ class DevToolboxService(BaseService):
         except Exception as exc:
             return {"success": False, "error": str(exc)}
 
-    def clone_reflink(self, source_path: str, destination_path: str) -> Dict[str, Any]:
+    def clone_reflink(self, source_path: str, destination_path: str) -> dict[str, Any]:
         """Create a zero-extra-storage Copy-on-Write (reflink) clone of a directory or file."""
         src = Path(source_path).expanduser().resolve()
         dst = Path(destination_path).expanduser().resolve()

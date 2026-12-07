@@ -3,13 +3,17 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import re
 import shutil
-from typing import Any, Dict, List, Optional, Tuple
+import stat
+import tempfile
 import zipfile
+from pathlib import Path
+from typing import Any
 
 WIDGET_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_\.\-]+$")
+MAX_WIDGET_ZIP_BYTES = 10 * 1024 * 1024
+MAX_WIDGET_ZIP_FILES = 200
 DEFAULT_USER_WIDGETS_DIR = Path.home() / ".config" / "poly-shell" / "widgets"
 DEFAULT_SYSTEM_WIDGETS_DIRS = [
     Path("/usr/share/poly-shell/widgets"),
@@ -26,8 +30,8 @@ class WidgetManager:
 
     def __init__(
         self,
-        user_dir: Optional[Path] = None,
-        system_dirs: Optional[List[Path]] = None,
+        user_dir: Path | None = None,
+        system_dirs: list[Path] | None = None,
     ):
         if user_dir is not None:
             self.user_dir = Path(user_dir)
@@ -42,8 +46,8 @@ class WidgetManager:
             self.system_dirs = list(DEFAULT_SYSTEM_WIDGETS_DIRS)
 
     def validate_manifest(
-        self, manifest: Dict[str, Any], widget_dir: Optional[Path] = None
-    ) -> Dict[str, Any]:
+        self, manifest: dict[str, Any], widget_dir: Path | None = None
+    ) -> dict[str, Any]:
         """Validate widget manifest dictionary and return normalized manifest.
 
         Raises WidgetValidationError if invalid.
@@ -130,12 +134,12 @@ class WidgetManager:
         }
         return normalized
 
-    def scan_widgets(self, include_invalid: bool = False) -> List[Dict[str, Any]]:
+    def scan_widgets(self, include_invalid: bool = False) -> list[dict[str, Any]]:
         """Scan system and user widget directories for installed widgets.
 
         User widgets override system widgets with the same id.
         """
-        widgets_by_id: Dict[str, Dict[str, Any]] = {}
+        widgets_by_id: dict[str, dict[str, Any]] = {}
 
         # 1. System widgets
         for sys_dir in self.system_dirs:
@@ -144,22 +148,20 @@ class WidgetManager:
             for item in sorted(sys_dir.iterdir()):
                 if item.is_dir():
                     info = self._load_widget_from_dir(item, is_system=True)
-                    if info:
-                        if info.get("valid") or include_invalid:
-                            widgets_by_id[info["id"]] = info
+                    if info and (info.get("valid") or include_invalid):
+                        widgets_by_id[info["id"]] = info
 
         # 2. User widgets (override system widgets)
         if self.user_dir.is_dir():
             for item in sorted(self.user_dir.iterdir()):
                 if item.is_dir():
                     info = self._load_widget_from_dir(item, is_system=False)
-                    if info:
-                        if info.get("valid") or include_invalid:
-                            widgets_by_id[info["id"]] = info
+                    if info and (info.get("valid") or include_invalid):
+                        widgets_by_id[info["id"]] = info
 
         return sorted(widgets_by_id.values(), key=lambda w: w["name"].lower())
 
-    def _load_widget_from_dir(self, directory: Path, is_system: bool) -> Optional[Dict[str, Any]]:
+    def _load_widget_from_dir(self, directory: Path, is_system: bool) -> dict[str, Any] | None:
         manifest_file = directory / "widget.json"
         if not manifest_file.is_file():
             return None
@@ -187,7 +189,7 @@ class WidgetManager:
                 "error": str(exc),
             }
 
-    def get_widget(self, widget_id: str) -> Optional[Dict[str, Any]]:
+    def get_widget(self, widget_id: str) -> dict[str, Any] | None:
         """Get widget info by id."""
         for widget in self.scan_widgets(include_invalid=True):
             if widget["id"] == widget_id:
@@ -195,18 +197,22 @@ class WidgetManager:
         return None
 
     def create_widget(
-        self, widget_id: str, name: str = "", target_dir: Optional[Path] = None
+        self, widget_id: str, name: str = "", target_dir: Path | None = None
     ) -> Path:
         """Scaffold a new widget directory with valid widget.json and template Main.qml."""
-        if not WIDGET_ID_PATTERN.match(widget_id):
+        if not isinstance(widget_id, str) or not WIDGET_ID_PATTERN.match(widget_id) or widget_id in (".", "..") or ".." in widget_id:
             raise WidgetValidationError(f"Invalid widget id '{widget_id}'")
 
-        dest_dir = (target_dir or self.user_dir) / widget_id
+        base_dir = Path(target_dir or self.user_dir)
+        dest_dir = base_dir / widget_id
+        if not dest_dir.resolve(strict=False).is_relative_to(base_dir.resolve(strict=False)):
+            raise WidgetValidationError(f"Invalid widget id '{widget_id}'")
         if dest_dir.exists():
             raise FileExistsError(f"Widget directory already exists: {dest_dir}")
 
         dest_dir.mkdir(parents=True, exist_ok=True)
         display_name = name.strip() or widget_id.replace("-", " ").replace("_", " ").title()
+        qml_display_name = json.dumps(display_name)
 
         manifest = {
             "id": widget_id,
@@ -246,7 +252,7 @@ Rectangle {{
             spacing: 8
 
             Text {{
-                text: "{display_name}"
+                text: {qml_display_name}
                 color: (typeof Session !== "undefined") ? Session.foreground : "#ffffff"
                 font.family: (typeof Session !== "undefined") ? Session.fontFamily : "sans-serif"
                 font.pixelSize: 14
@@ -288,8 +294,8 @@ Rectangle {{
         return dest_dir
 
     def install_widget(
-        self, source: Path | str, target_dir: Optional[Path] = None, force: bool = False
-    ) -> Dict[str, Any]:
+        self, source: Path | str, target_dir: Path | None = None, force: bool = False
+    ) -> dict[str, Any]:
         """Install a widget from directory or zip archive into the user widgets directory."""
         source_path = Path(source).resolve()
         if not source_path.exists():
@@ -305,7 +311,7 @@ Rectangle {{
         else:
             raise WidgetValidationError(f"Source must be a widget directory or zip archive: {source_path}")
 
-    def _install_from_dir(self, source_dir: Path, install_base: Path, force: bool) -> Dict[str, Any]:
+    def _install_from_dir(self, source_dir: Path, install_base: Path, force: bool) -> dict[str, Any]:
         manifest_file = source_dir / "widget.json"
         if not manifest_file.is_file():
             raise WidgetValidationError(f"Missing widget.json in {source_dir}")
@@ -328,14 +334,41 @@ Rectangle {{
             "valid": True,
         }
 
-    def _install_from_zip(self, zip_path: Path, install_base: Path, force: bool) -> Dict[str, Any]:
-        temp_dir = install_base / f".tmp_install_{os.getpid()}_{zip_path.stem}"
-        if temp_dir.exists():
-            shutil.rmtree(temp_dir)
-        temp_dir.mkdir(parents=True)
-        try:
+    def _install_from_zip(self, zip_path: Path, install_base: Path, force: bool) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory(prefix=".tmp_install_", dir=install_base) as tmp_str:
+            temp_dir = Path(tmp_str)
+            temp_root = temp_dir.resolve()
             with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(temp_dir)
+                infos = zf.infolist()
+                if len(infos) > MAX_WIDGET_ZIP_FILES:
+                    raise WidgetValidationError(f"Widget archive exceeds maximum file count ({MAX_WIDGET_ZIP_FILES})")
+                total_bytes = 0
+                for info in infos:
+                    if info.file_size < 0:
+                        raise WidgetValidationError("Invalid negative entry size in widget archive")
+                    mode = info.external_attr >> 16
+                    if stat.S_ISLNK(mode):
+                        raise WidgetValidationError(f"Symlinks are forbidden in widget archives: {info.filename}")
+                    rel = Path(info.filename)
+                    if rel.is_absolute() or ".." in rel.parts:
+                        raise WidgetValidationError(f"Archive entry escapes target directory: {info.filename}")
+                    total_bytes += info.file_size
+                    if total_bytes > MAX_WIDGET_ZIP_BYTES:
+                        raise WidgetValidationError(f"Widget archive exceeds size limit ({MAX_WIDGET_ZIP_BYTES} bytes)")
+                    target = temp_dir.joinpath(*rel.parts) if rel.parts else temp_dir
+                    if not target.resolve(strict=False).is_relative_to(temp_root):
+                        raise WidgetValidationError(f"Archive entry escapes target directory: {info.filename}")
+                    if info.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        continue
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info, "r") as src, target.open("wb") as dst:
+                        copied = 0
+                        while chunk := src.read(65536):
+                            copied += len(chunk)
+                            if copied > MAX_WIDGET_ZIP_BYTES:
+                                raise WidgetValidationError("Widget archive entry exceeds uncompressed size limit")
+                            dst.write(chunk)
 
             # Check if contents are nested under a single directory
             contents = list(temp_dir.iterdir())
@@ -344,14 +377,21 @@ Rectangle {{
                 candidate_dir = contents[0]
 
             return self._install_from_dir(candidate_dir, install_base, force)
-        finally:
-            if temp_dir.exists():
-                shutil.rmtree(temp_dir)
 
-    def remove_widget(self, widget_id: str, target_dir: Optional[Path] = None) -> bool:
+    def remove_widget(self, widget_id: str, target_dir: Path | None = None) -> bool:
         """Remove an installed user widget by id."""
-        user_widgets_dir = target_dir or self.user_dir
+        if not isinstance(widget_id, str) or not WIDGET_ID_PATTERN.match(widget_id) or widget_id in (".", "..") or ".." in widget_id:
+            raise WidgetValidationError(f"Invalid widget id '{widget_id}'")
+
+        user_widgets_dir = Path(target_dir or self.user_dir)
+        base_resolved = user_widgets_dir.resolve(strict=False)
         dest = user_widgets_dir / widget_id
+        dest_resolved = dest.resolve(strict=False)
+        if dest_resolved == base_resolved or not dest_resolved.is_relative_to(base_resolved):
+            raise WidgetValidationError(f"Widget path escapes user widgets directory: '{widget_id}'")
+        if dest.is_symlink():
+            raise WidgetValidationError(f"Refusing to follow symlinked widget directory: '{widget_id}'")
+
         if not dest.exists():
             # Check if it's a system widget
             for sys_dir in self.system_dirs:

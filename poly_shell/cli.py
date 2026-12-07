@@ -1,35 +1,33 @@
 """Lifecycle CLI. No shell interpolation and no system-wide package changes."""
-import argparse
 try:
     import fcntl
 except ImportError:
     fcntl = None
 import json
 import os
-from pathlib import Path
 import shutil
 import signal
 import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-from . import __version__
-from .adapters.base import SafeRunner
-from .system.integration import fallback_panel, install, patch_autostart, restore_autostart
-from .core.state import ConfigError, MODES, Paths, ROOT, current_mode, update_session
-from .system.desktop import control, wallpaper, restore_desktop
-from .services.organizer import organizer
-from .system.indicators import show_indicator, sync_notifications
-from .system.lockscreen import lock_date, sync_lockscreen
-from .theming.appearance import appearance_control, sync as sync_appearance
-from .theming.themes import theme_control
-from .theming.timeline import timeline_control
-from .system.widgets import widgets_control
-from .services.shortcuts import shortcuts_control
+from . import __version__, commands
+from .adapters.base import SafeRunner  # noqa: F401
+from .core.state import ROOT, ConfigError, Paths, current_mode, update_session
+from .system.desktop import restore_desktop
+from .system.indicators import sync_notifications
+from .system.integration import (
+    fallback_panel,
+    install,
+    patch_autostart,
+    restore_autostart,
+)
+from .system.lockscreen import sync_lockscreen
 from .system.programs import inventory
-from . import commands
-
+from .system.systemd import START_IMPORT_ENV_KEYS, build_shell_app_env, build_systemd_run_command
+from .theming.appearance import sync as sync_appearance
 
 ALLOWED_SYSTEMCTL_SUBCOMMANDS = {
     'start', 'stop', 'restart', 'status', 'is-active', 'is-failed',
@@ -125,10 +123,9 @@ def start(paths):
     if not already_active:
         ready.unlink(missing_ok=True)
     # Whitelist session variables: never import arbitrary environment secrets.
-    names = [name for name in ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
-                              "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME",
-                              "XDG_STATE_HOME") if os.environ.get(name)]
-    systemctl("import-environment", *names)
+    names = [name for name in START_IMPORT_ENV_KEYS if os.environ.get(name)]
+    if names:
+        systemctl("import-environment", *names)
     systemctl("daemon-reload")
     systemctl("reset-failed", "poly-shell.service", check=False, capture=True)
     systemctl("start", "poly-shell.service")
@@ -218,26 +215,19 @@ def open_settings(paths):
             return
         update_session(paths)
         # A separate user unit keeps the settings app alive across bar restarts.
-        environment = {name: os.environ[name] for name in (
-            "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
-            "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
-            "XDG_DATA_HOME") if os.environ.get(name)}
-        environment.update(
-            POLY_SHELL_ROOT=str(ROOT),
-            POLY_SHELL_STATE=str(paths.session),
-            POLY_SHELL_CTL=str(ROOT / "bin/poly-shell"),
-            POLY_SHELL_ASSETS=str(ROOT / "assets"),
-            PYTHONPATH=f"{ROOT}:{os.environ.get('PYTHONPATH', '')}".rstrip(":"),
-            PATH=f"{ROOT / 'bin'}:{Path.home() / '.local/bin'}:{os.environ.get('PATH', '')}".rstrip(":"),
-        )
+        environment = build_shell_app_env(paths, ROOT)
         active = systemctl("is-active", "--quiet", "poly-shell-settings.service", check=False, capture=True)
         if active.returncode:
-            command = ["systemd-run", "--user", "--quiet", "--collect",
-                       "--unit=poly-shell-settings", "--service-type=exec",
-                       "--description=Poly Shell Settings"]
-            command += ["--setenv=" + name + "=" + value for name, value in environment.items()]
-            result = subprocess.run(command + ["quickshell", "--path", str(entry), "--no-duplicate"],
-                                    capture_output=True, text=True, timeout=10)
+            command = build_systemd_run_command(
+                "poly-shell-settings",
+                ["quickshell", "--path", str(entry), "--no-duplicate"],
+                slice_name="app.slice",
+                part_of_graphical=True,
+                exit_type_cgroup=True,
+                description="Poly Shell Settings",
+                env=environment,
+            )
+            result = subprocess.run(command, capture_output=True, text=True, timeout=10)
             if result.returncode:
                 raise ConfigError("Cannot open settings: " + result.stderr.strip())
         for _ in range(60):
@@ -370,9 +360,12 @@ def main(argv=None):
         elif args.command == "start":
             start(paths)
         elif args.command == "restart":
+            # Reload before stopping so an upgraded unit on disk does not warn on stop.
+            systemctl("daemon-reload")
             systemctl("stop", "poly-shell.service")
             start(paths)
         elif args.command == "stop":
+            systemctl("daemon-reload")
             systemctl("stop", "poly-shell.service")
         elif args.command == "status":
             return systemctl("status", "--no-pager", "poly-shell.service", check=False).returncode

@@ -1,12 +1,19 @@
 """Theme persistence, palette extraction, mode independence and rollback."""
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from poly_shell.state import (
+    ConfigError,
+    Paths,
+    atomic_json,
+    read_object,
+    update_session,
+)
+
 from poly_shell import themes
-from poly_shell.state import ConfigError, Paths, atomic_json, read_object, update_session
 
 
 class ThemeTests(unittest.TestCase):
@@ -128,9 +135,9 @@ class ThemeTests(unittest.TestCase):
         targets += [p for p in next_toolkit if p.is_relative_to(themes.toolkit_theme_root(self.paths))]
         for target in targets:
             failed = [False]
-            def fail_once(path, text):
-                if path == target and not failed[0]:
-                    failed[0] = True
+            def fail_once(path, text, fail_target=target, fail_state=failed):
+                if path == fail_target and not fail_state[0]:
+                    fail_state[0] = True
                     raise OSError('write interrupted')
                 original(path, text)
             with self.subTest(target=target), patch.object(themes, 'atomic_text', side_effect=fail_once):
@@ -186,9 +193,8 @@ class ThemeTests(unittest.TestCase):
         themes.validate_palette(doc['palette'])
 
     def test_invalid_image_or_palette_cannot_inject_configuration(self):
-        try:
-            from PIL import Image
-        except ImportError:
+        import importlib.util
+        if importlib.util.find_spec("PIL.Image") is None:
             self.skipTest("PIL is required for wallpaper import tests")
         source = self.paths.state / 'bad.png'; source.write_text('not an image')
         with self.assertRaises(ConfigError): themes.import_wallpaper(self.paths, str(source))

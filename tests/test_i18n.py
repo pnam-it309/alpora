@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 import unittest
+
 from poly_shell import i18n
 
 

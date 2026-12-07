@@ -1,7 +1,7 @@
 """Unit tests for LauncherQuery JavaScript logic (Omni-Search math and unit conversions)."""
-from pathlib import Path
 import subprocess
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JS_FILE = ROOT / "shell/logic/LauncherQuery.js"

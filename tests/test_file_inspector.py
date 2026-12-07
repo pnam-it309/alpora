@@ -1,12 +1,12 @@
 """Unit tests for ALPORA File and Folder Properties Inspector."""
 import argparse
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from poly_shell.commands.properties_cmd import _safe_print, handle_properties
 from poly_shell.services.file_inspector import FileInspectorService, compute_file_hashes
-from poly_shell.commands.properties_cmd import handle_properties, _safe_print
 
 
 class FileInspectorTests(unittest.TestCase):
@@ -49,11 +49,15 @@ class FileInspectorTests(unittest.TestCase):
             td_path = Path(td)
             (td_path / "sub1.txt").write_text("file 1")
             (td_path / "sub2.txt").write_text("file 2")
+            nested = td_path / "nested"
+            nested.mkdir()
+            (nested / "deep.txt").write_text("1234567890")
 
             info = FileInspectorService.inspect(str(td_path))
             self.assertTrue(info["exists"])
             self.assertTrue(info["is_dir"])
-            self.assertEqual(info["item_count"], 2)
+            self.assertEqual(info["item_count"], 3)
+            self.assertEqual(info["size_bytes"], 22)
 
 
 class PropertiesCommandTests(unittest.TestCase):

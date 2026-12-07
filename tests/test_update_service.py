@@ -1,16 +1,16 @@
 """Unit tests for ALPORA OS Update Center and OTA patch service."""
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from poly_shell.commands.parser import build_parser
 from poly_shell.commands.update_cmd import UpdateCenterTUI, handle_update
 from poly_shell.core.state import Paths
-from poly_shell.services.update_service import UpdateService, parse_semver
+from poly_shell.services.update_service import UpdateService, parse_semver, validate_branch_name
 
 
 class UpdateServiceTests(unittest.TestCase):
@@ -99,6 +99,32 @@ class UpdateServiceTests(unittest.TestCase):
         mock_run.return_value = MagicMock(returncode=1, stderr="Connection error")
         res = self.service.apply_update()
         self.assertFalse(res["success"])
+
+    @patch("subprocess.run")
+    def test_branch_validation_blocks_unsafe_refs(self, mock_run):
+        for valid in ("main", "dev", "release/v1.3.0", "feature_1-test"):
+            self.assertTrue(validate_branch_name(valid), valid)
+
+        for invalid in (
+            "",
+            "-u",
+            "--upload-pack=evil",
+            "main..dev",
+            "main dev",
+            "main\n",
+            "foo.lock",
+            ".hidden",
+            "a//b",
+            "a@{0}",
+            "bad/",
+            "bad.",
+            "a:b",
+        ):
+            self.assertFalse(validate_branch_name(invalid), invalid)
+            res = self.service.apply_update(branch=invalid)
+            self.assertFalse(res["success"])
+
+        mock_run.assert_not_called()
 
     @patch.object(UpdateService, "get_current_version", return_value="1.0.0")
     @patch.object(UpdateService, "check_update")

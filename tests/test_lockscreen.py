@@ -1,6 +1,7 @@
 """Theme generation and real Hyprlock parsing, never locking the live desktop."""
 from datetime import datetime
 from pathlib import Path
+
 try:
     import resource
 except ImportError:
@@ -12,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from poly_shell.lockscreen import lock_date, lock_style, sync_lockscreen
-from poly_shell.state import ConfigError, Paths, ROOT, update_session
+from poly_shell.state import ROOT, ConfigError, Paths, update_session
 
 
 class LockscreenTests(unittest.TestCase):
@@ -33,6 +34,9 @@ class LockscreenTests(unittest.TestCase):
         self.assertNotEqual(work, lock_style(vibe))
         self.assertEqual(self.snapshot['appearance'], vibe['appearance'])
         self.assertIn('alpine-dawn.png', work)
+        self.assertIn('$lockArtPath =', work)
+        self.assertNotIn('/tmp/alpora-lock-art.png', work)
+        self.assertNotIn('/tmp/alpora-lock-art.png', (ROOT / 'assets/lockscreen/layout.conf').read_text(encoding='utf-8'))
         self.assertNotIn('auth:', work)
         self.snapshot['settings']['reducedMotion'] = True
         self.assertIn('$lockMotion = false', lock_style(self.snapshot))

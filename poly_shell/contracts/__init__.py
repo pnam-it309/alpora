@@ -1,34 +1,34 @@
 """Contracts and Data Transfer Objects (DTO) for ALPORA."""
-from .base import BaseDTO, ShellEventEnvelope, ResponseDTO
+from .base import BaseDTO, ResponseDTO, ShellEventEnvelope
+from .compositor import (
+    AppUsageDTO,
+    ProcessDTO,
+    WellbeingSummaryDTO,
+    WindowDTO,
+    WorkspaceDTO,
+)
 from .hardware import (
     AudioDeviceDTO,
     AudioStateDTO,
-    WifiNetworkDTO,
+    DisplayStateDTO,
     NetworkStateDTO,
     PowerStateDTO,
-    DisplayStateDTO,
-)
-from .compositor import (
-    WorkspaceDTO,
-    WindowDTO,
-    AppUsageDTO,
-    WellbeingSummaryDTO,
-    ProcessDTO,
+    WifiNetworkDTO,
 )
 
 __all__ = [
-    "BaseDTO",
-    "ShellEventEnvelope",
-    "ResponseDTO",
+    "AppUsageDTO",
     "AudioDeviceDTO",
     "AudioStateDTO",
-    "WifiNetworkDTO",
+    "BaseDTO",
+    "DisplayStateDTO",
     "NetworkStateDTO",
     "PowerStateDTO",
-    "DisplayStateDTO",
-    "WorkspaceDTO",
-    "WindowDTO",
-    "AppUsageDTO",
-    "WellbeingSummaryDTO",
     "ProcessDTO",
+    "ResponseDTO",
+    "ShellEventEnvelope",
+    "WellbeingSummaryDTO",
+    "WifiNetworkDTO",
+    "WindowDTO",
+    "WorkspaceDTO",
 ]

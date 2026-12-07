@@ -1,6 +1,6 @@
 """Compositor, Window Management and Wellbeing DTOs."""
 from dataclasses import dataclass, field
-from typing import List, Tuple
+
 from .base import BaseDTO
 
 
@@ -24,8 +24,8 @@ class WindowDTO(BaseDTO):
     title: str
     class_name: str
     workspace_id: int
-    at: Tuple[int, int] = (0, 0)
-    size: Tuple[int, int] = (0, 0)
+    at: tuple[int, int] = (0, 0)
+    size: tuple[int, int] = (0, 0)
     floating: bool = False
     focused: bool = False
 
@@ -46,7 +46,7 @@ class WellbeingSummaryDTO(BaseDTO):
     date: str
     total_seconds: int
     total_minutes: float
-    apps: List[AppUsageDTO] = field(default_factory=list)
+    apps: list[AppUsageDTO] = field(default_factory=list)
 
 
 @dataclass

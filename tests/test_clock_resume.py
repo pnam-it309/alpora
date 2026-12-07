@@ -1,10 +1,10 @@
 """Exercise the real QML clock with an isolated logind signal stream."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -1,12 +1,13 @@
 """Unit tests for ALPORA Instant System Recovery and Btrfs Snapshots."""
 import argparse
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from poly_shell.commands.snapshot_cmd import _safe_print, handle_snapshot
+from poly_shell.core.state import ConfigError
 from poly_shell.services.snapshot_service import SnapshotService
-from poly_shell.commands.snapshot_cmd import handle_snapshot, _safe_print
 
 
 class SnapshotServiceTests(unittest.TestCase):
@@ -42,6 +43,20 @@ class SnapshotServiceTests(unittest.TestCase):
 
         del_res = self.service.delete_snapshot(snap_id)
         self.assertTrue(del_res.get("success"))
+
+    def test_rejects_invalid_config_name_and_snapshot_id(self):
+        for bad_cfg in ("", "-c", "--help", "../etc", "a/b", "root\n", ".hidden"):
+            with self.assertRaises(ConfigError):
+                self.service.list_snapshots(config_name=bad_cfg)
+            with self.assertRaises(ConfigError):
+                self.service.create_snapshot(description="Valid", config_name=bad_cfg)
+            with self.assertRaises(ConfigError):
+                self.service.delete_snapshot(1, config_name=bad_cfg)
+        for bad_id in (-1, True, "1"):
+            with self.assertRaises(ConfigError):
+                self.service.delete_snapshot(bad_id)  # type: ignore[arg-type]
+        with self.assertRaises(ConfigError):
+            self.service.create_snapshot(description="bad|pipe\n")
 
 
 class SnapshotCommandTests(unittest.TestCase):

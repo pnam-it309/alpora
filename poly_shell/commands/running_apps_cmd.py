@@ -1,5 +1,6 @@
 """Command handler for ALPORA running apps snapshot & process signals."""
 from __future__ import annotations
+
 import argparse
 
 

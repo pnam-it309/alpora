@@ -1,8 +1,8 @@
 """The optional raster cache is keyed by source revision and selected theme."""
-from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from pathlib import Path
 
 KEY = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/build/build-app-icon-cache'))['cache_key']
 

@@ -4,9 +4,8 @@ import re
 import subprocess
 import tempfile
 
+from ..core.state import ROOT, ConfigError, read_object
 from .desktop import backlight_device
-from ..core.state import ConfigError, ROOT, read_object
-
 
 SAFE_INDICATORS = {
     'brightness': 'brightness',

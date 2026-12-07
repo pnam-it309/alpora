@@ -1,11 +1,52 @@
 """Local day planner and restart-safe focus timer; no external calendar account."""
-from datetime import date, datetime
-from pathlib import Path
-from copy import deepcopy
+import os
 import time
 import uuid
+from copy import deepcopy
+from datetime import date, datetime
+from pathlib import Path
 
 from ..core.state import ConfigError, atomic_json, read_object, state_lock
+
+MAX_ICS_BYTES = 5 * 1024 * 1024
+_BLOCKED_SYSTEM_PREFIXES = (
+    "/etc", "/proc", "/sys", "/dev", "/boot",
+    "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var", "/root", "/run",
+)
+
+
+def _allowed_ipc_roots(paths) -> list[Path]:
+    roots = [Path.home().resolve(), paths.state.resolve()]
+    for env_key in ("XDG_DOCUMENTS_DIR", "XDG_DOWNLOAD_DIR"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            roots.append(Path(raw).expanduser().resolve())
+    return roots
+
+
+def _validate_ics_path(raw_path, paths, *, is_import: bool, ipc: bool) -> Path:
+    if not isinstance(raw_path, str) or not raw_path.strip() or any(c in raw_path for c in "\0\r\n"):
+        raise ConfigError("Invalid iCalendar file path")
+    candidate = Path(raw_path.strip()).expanduser()
+    if not is_import and candidate.is_symlink():
+        raise ConfigError("Refusing to overwrite symlink for iCalendar export")
+    resolved = candidate.resolve()
+    for prefix in _BLOCKED_SYSTEM_PREFIXES:
+        prefix_path = Path(prefix)
+        if resolved == prefix_path or resolved.is_relative_to(prefix_path):
+            raise ConfigError(f"Refusing system path for iCalendar {'import' if is_import else 'export'}")
+    if ipc:
+        allowed = _allowed_ipc_roots(paths)
+        if not any(resolved.is_relative_to(root) for root in allowed):
+            raise ConfigError("iCalendar path must reside inside user home or planner state directory")
+    if is_import:
+        if not resolved.exists() or not resolved.is_file():
+            raise ConfigError(f"File not found: {raw_path}")
+        if resolved.stat().st_size > MAX_ICS_BYTES:
+            raise ConfigError(f"iCalendar file exceeds maximum size ({MAX_ICS_BYTES} bytes)")
+    elif resolved.exists() and resolved.is_dir():
+        raise ConfigError(f"Export target is a directory: {raw_path}")
+    return resolved
 
 
 def empty():
@@ -76,7 +117,7 @@ def reminder(value):
     return value
 
 
-def organizer(paths, action="get", payload=None, *, now=None):
+def organizer(paths, action="get", payload=None, *, now=None, ipc=False):
     now = time.time() if now is None else now
     payload = {} if payload is None else payload
     if not isinstance(payload, dict):
@@ -127,9 +168,7 @@ def organizer(paths, action="get", payload=None, *, now=None):
             file_path = payload.get("file")
             if not file_path:
                 raise ConfigError("Specify iCalendar file path to import")
-            src_file = Path(file_path).expanduser().resolve()
-            if not src_file.exists():
-                raise ConfigError(f"File not found: {file_path}")
+            src_file = _validate_ics_path(file_path, paths, is_import=True, ipc=ipc)
             content = src_file.read_text(encoding="utf-8", errors="replace")
             from .ical_sync import import_from_ics
             imp_events, imp_tasks = import_from_ics(content)
@@ -147,11 +186,15 @@ def organizer(paths, action="get", payload=None, *, now=None):
             validate(data)
         elif action == "export":
             file_path = payload.get("file") or str(Path.home() / "alpora-planner.ics")
-            dst_file = Path(file_path).expanduser().resolve()
+            dst_file = _validate_ics_path(file_path, paths, is_import=False, ipc=ipc)
             dst_file.parent.mkdir(parents=True, exist_ok=True)
             from .ical_sync import export_to_ics
             ics_text = export_to_ics(data["events"], data["tasks"])
             dst_file.write_text(ics_text, encoding="utf-8")
+        elif action == "sync":
+            from .caldav_sync import sync_planner
+            sync_planner(paths, data, payload)
+            validate(data)
         elif action != "get": raise ConfigError("Unknown planner action")
         if data != previous or not target.exists(): atomic_json(target, data)
         return data

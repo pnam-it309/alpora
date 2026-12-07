@@ -1,12 +1,12 @@
 """Unit tests for ALPORA Phone Ecosystem and KDE Connect integration."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from poly_shell.adapters.base import SafeRunner
 from poly_shell.commands.phone_cmd import handle_phone
-from poly_shell.core.state import Paths
+from poly_shell.core.state import ConfigError, Paths
 from poly_shell.services.phone_service import PhoneService
 
 
@@ -100,6 +100,23 @@ class PhoneServiceTests(unittest.TestCase):
         # CLI ring
         args_ring = MagicMock(phone_action="ring", device_id="dev_pixel")
         self.assertEqual(handle_phone(args_ring), 0)
+
+    @patch.object(SafeRunner, "is_available", return_value=True)
+    def test_rejects_invalid_device_id_and_unsafe_send_file(self, _mock_avail):
+        for bad_dev in ("", "--ring", "-x", "../dev", "dev/1", "dev\nid"):
+            with self.assertRaises(ConfigError):
+                self.service.ring_device(bad_dev)
+            with self.assertRaises(ConfigError):
+                self.service.send_ping(bad_dev)
+            with self.assertRaises(ConfigError):
+                self.service.share_clipboard("hi", bad_dev)
+        for bad_path in ("", "/etc/passwd", "-flag", "/tmp/unrelated-secret.txt"):
+            with self.assertRaises(ConfigError):
+                self.service.send_file(bad_path, "dev_pixel")
+        with self.assertRaises(ConfigError):
+            self.service.send_ping("dev_pixel", "hi\x00there")
+        with self.assertRaises(ConfigError):
+            self.service.share_clipboard("clip\x00evil", "dev_pixel")
 
 
 if __name__ == "__main__":

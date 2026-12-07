@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from poly_shell.contracts.base import ShellEventEnvelope
 from poly_shell.core.daemon import PolyShellDaemon
@@ -26,12 +27,19 @@ class TestIPCDaemon(unittest.TestCase):
             socket.AF_UNIX if hasattr(socket, "AF_UNIX") and server.socket_path else socket.AF_INET,
             socket.SOCK_STREAM,
         )
+        client.settimeout(2.0)
         if hasattr(socket, "AF_UNIX") and server.socket_path:
             client.connect(str(server.socket_path))
         else:
             host, port = server.endpoint_address.split(":")
             client.connect((host, int(port)))
         return client
+
+    def _wait_for_client_count(self, server: IPCServer, expected: int, timeout: float = 2.0) -> None:
+        deadline = time.monotonic() + timeout
+        while server.client_count != expected and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(server.client_count, expected)
 
     def test_ipc_server_ping_and_handlers(self):
         server = IPCServer(socket_path=self.sock_path)
@@ -42,8 +50,7 @@ class TestIPCDaemon(unittest.TestCase):
         try:
             client = self._create_connected_client(server)
             client_file = client.makefile("r")
-            time.sleep(0.1)
-            self.assertEqual(server.client_count, 1)
+            self._wait_for_client_count(server, 1)
 
             # Test 1: ping
             ping_req = json.dumps({"id": "p-1", "action": "ping"}) + "\n"
@@ -83,7 +90,7 @@ class TestIPCDaemon(unittest.TestCase):
         try:
             client = self._create_connected_client(server)
             client_file = client.makefile("r")
-            time.sleep(0.1)
+            self._wait_for_client_count(server, 1)
 
             envelope = ShellEventEnvelope(
                 domain="audio",
@@ -99,6 +106,7 @@ class TestIPCDaemon(unittest.TestCase):
             self.assertEqual(event.get("event"), "volume_changed")
             self.assertEqual(event.get("data", {}).get("level"), 75)
 
+            client_file.close()
             client.close()
         finally:
             server.stop()
@@ -149,7 +157,7 @@ class TestIPCDaemon(unittest.TestCase):
         try:
             client = self._create_connected_client(daemon.ipc_server)
             client_file = client.makefile("r")
-            time.sleep(0.1)
+            self._wait_for_client_count(daemon.ipc_server, 1)
             # Query system.health via IPC
             req = json.dumps({"id": "h-1", "action": "system.health"}) + "\n"
             client.sendall(req.encode("utf-8"))
@@ -208,8 +216,126 @@ class TestIPCDaemon(unittest.TestCase):
                 data = json.loads(res.stdout.strip())
                 self.assertTrue(data.get("success"))
                 self.assertEqual(data.get("data", {}).get("num"), 777)
+
+                # Reject CR/LF in raw JSON and params (NDJSON frame injection)
+                for bad_args in (
+                    ['{"action":"ping"}\n{"action":"evil"}'],
+                    ["fast.test", '{"num":1}\n{"action":"evil"}'],
+                    ["fast.test", '{"num":1}\r{"action":"evil"}'],
+                ):
+                    bad_res = subprocess.run(
+                        [str(binary), *bad_args],
+                        capture_output=True,
+                        text=True,
+                        timeout=3,
+                        check=False,
+                        env=env,
+                    )
+                    self.assertNotEqual(bad_res.returncode, 0)
+
+                # Reject overlong action name instead of silent truncation
+                long_action = "a" * 1200
+                trunc_res = subprocess.run(
+                    [str(binary), long_action],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                    env=env,
+                )
+                self.assertNotEqual(trunc_res.returncode, 0)
+
+                # Explicit XDG_RUNTIME_DIR must be honored when POLY_SHELL_SOCK is unset
+                with tempfile.TemporaryDirectory() as xdg_rt:
+                    xdg_env = {k: v for k, v in os.environ.items() if k != "POLY_SHELL_SOCK"}
+                    xdg_env["XDG_RUNTIME_DIR"] = xdg_rt
+                    xdg_res = subprocess.run(
+                        [str(binary), "ping"],
+                        capture_output=True,
+                        text=True,
+                        timeout=3,
+                        check=False,
+                        env=xdg_env,
+                    )
+                    self.assertNotEqual(xdg_res.returncode, 0)
+                    self.assertIn(f"{xdg_rt}/poly-shell/ipc.sock", xdg_res.stderr)
             finally:
                 server.stop()
+
+    def test_fast_c_ipc_client_ignores_interleaved_broadcasts(self):
+        compiler = shutil.which("cc")
+        if not compiler:
+            self.skipTest("C compiler not available")
+
+        source = Path(__file__).resolve().parents[1] / "poly_shell" / "core" / "fast_ipc_client.c"
+        with tempfile.TemporaryDirectory() as build_dir:
+            binary = Path(build_dir) / "poly-ipc-fast"
+            subprocess.run(
+                [compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-o", str(binary), str(source)],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+
+            # Fake socket server that pushes a broadcast event and another-id frame before the "cli" response
+            srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            srv.bind(str(self.sock_path))
+            srv.listen(1)
+            srv.settimeout(3.0)
+
+            import threading
+
+            def _serve_once():
+                conn, _ = srv.accept()
+                try:
+                    _ = conn.recv(4096)
+                    conn.sendall(
+                        b'{"domain":"compositor","event":"workspace","data":{"id":"cli","success":true}}\n'
+                        b'{"id": "other", "success": true, "data": {"wrong": true}}\n'
+                        b'{"id": "cli", "success": false, "error": "boom", "data": {"success": true}}\n'
+                    )
+                finally:
+                    conn.close()
+
+            worker = threading.Thread(target=_serve_once, daemon=True)
+            worker.start()
+            try:
+                env = dict(os.environ, POLY_SHELL_SOCK=str(self.sock_path))
+                res = subprocess.run(
+                    [str(binary), "fast.test", "{}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                    env=env,
+                )
+                self.assertEqual(res.returncode, 1)
+                parsed = json.loads(res.stdout.strip())
+                self.assertEqual(parsed.get("id"), "cli")
+                self.assertFalse(parsed.get("success"))
+                self.assertEqual(parsed.get("error"), "boom")
+            finally:
+                worker.join(timeout=2.0)
+                srv.close()
+
+    def test_daemon_service_handlers_no_attribute_error(self):
+        daemon = PolyShellDaemon(socket_path=self.sock_path)
+        try:
+            with (
+                patch.object(daemon.network_service, "set_wifi", return_value=True) as mock_wifi,
+                patch.object(daemon.power_service, "set_caffeine", return_value=True) as mock_caffeine,
+            ):
+                self.assertTrue(daemon.ipc_server._handlers["network.set_wifi"]({"enabled": False}))
+                mock_wifi.assert_called_once_with(False)
+
+                self.assertTrue(daemon.ipc_server._handlers["power.toggle_caffeine"]({}))
+                self.assertTrue(mock_caffeine.called)
+
+                items = daemon.ipc_server._handlers["clipboard.items"]({})
+                self.assertIsInstance(items, list)
+        finally:
+            daemon.clipboard_service.stop()
 
 
 if __name__ == "__main__":

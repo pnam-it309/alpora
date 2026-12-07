@@ -5,8 +5,13 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from poly_shell.diagnostics import (
+    collect_diagnostic_bundle,
+    get_os_release,
+    sanitize_dict,
+)
+
 from poly_shell.cli import main
-from poly_shell.diagnostics import collect_diagnostic_bundle, get_os_release, sanitize_dict
 
 
 class TestDiagnostics(unittest.TestCase):
@@ -50,7 +55,7 @@ class TestDiagnostics(unittest.TestCase):
                 self.assertTrue(any("poly-shell.log" in n for n in names))
 
                 # Verify session state was sanitized
-                session_member = [m for m in tar.getmembers() if "session_state.json" in m.name][0]
+                session_member = next(m for m in tar.getmembers() if "session_state.json" in m.name)
                 extracted = tar.extractfile(session_member)
                 self.assertIsNotNone(extracted)
                 content = json.loads(extracted.read().decode("utf-8"))

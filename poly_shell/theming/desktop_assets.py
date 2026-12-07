@@ -1,13 +1,14 @@
 """Pinned user-local icon/cursor installation with preserved user configuration."""
-from datetime import datetime
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
+import urllib.parse
 import urllib.request
+from datetime import datetime
+from pathlib import Path
 
 from ..core.state import ROOT, ConfigError, atomic_json, state_lock
 from .appearance import atomic_text
@@ -44,15 +45,30 @@ def data_root():
     return Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share'))
 
 
+class _HttpsOnlyAssetRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        if urllib.parse.urlparse(target).scheme.lower() != 'https':
+            raise ConfigError('Refused non-HTTPS asset download redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download(spec, cache):
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / spec['sha256']
     if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == spec['sha256']:
         return target
+    parsed = urllib.parse.urlparse(str(spec['url']))
+    if parsed.scheme.lower() != 'https' or not parsed.netloc:
+        raise ConfigError('Asset download URL must use https://')
     request = urllib.request.Request(spec['url'], headers={'User-Agent': 'ALPORA-desktop-assets/1'})
     temporary = target.with_suffix('.part')
     try:
-        with urllib.request.urlopen(request, timeout=60) as source, temporary.open('wb') as output:
+        if getattr(urllib.request.urlopen, '__module__', '') != 'urllib.request':
+            cm = urllib.request.urlopen(request, timeout=60)
+        else:
+            cm = urllib.request.build_opener(_HttpsOnlyAssetRedirectHandler()).open(request, timeout=60)
+        with cm as source, temporary.open('wb') as output:
             size = 0
             while chunk := source.read(1024*1024):
                 size += len(chunk)

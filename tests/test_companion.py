@@ -1,9 +1,9 @@
 """Long-running companion behavior stays bounded and follows real state."""
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -95,12 +95,12 @@ class CompanionTravelTests(unittest.TestCase):
             }
             console.log(JSON.stringify(results));
         ''')
-        for result in result:
-            self.assertEqual(result['mode'], 'rail')
-            self.assertAlmostEqual(result['x'], .63)
-            self.assertAlmostEqual(result['y'], .01)
-            self.assertNotIn('floor', result['phases'])
-            self.assertLess(result['jump'], .04)
+        for item in result:
+            self.assertEqual(item['mode'], 'rail')
+            self.assertAlmostEqual(item['x'], .63)
+            self.assertAlmostEqual(item['y'], .01)
+            self.assertNotIn('floor', item['phases'])
+            self.assertLess(item['jump'], .04)
 
     def test_disabled_and_low_battery_cannot_launch_even_on_click(self):
         result = self.evaluate('''

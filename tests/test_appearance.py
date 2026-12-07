@@ -1,14 +1,21 @@
 """Appearance validation, concurrent edits, runtime confirmation and rollback."""
-from copy import deepcopy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
+from poly_shell.state import (
+    ConfigError,
+    Paths,
+    atomic_json,
+    read_object,
+    update_session,
+)
+from poly_shell.visual import DEFAULTS, lua_for, visual_for
+
 from poly_shell import appearance
-from poly_shell.state import ConfigError, Paths, atomic_json, read_object, update_session
-from poly_shell.visual import DEFAULTS, validate, visual_for, lua_for
 
 
 class AppearanceTests(unittest.TestCase):
@@ -127,12 +134,12 @@ class AppearanceTests(unittest.TestCase):
         original_json, original_text = appearance.atomic_json, appearance.atomic_text
         before = {p: p.read_bytes() for p in files}
         for fail_path in files:
-            def write_json(path, value):
-                if path == fail_path:
+            def write_json(path, value, target=fail_path):
+                if path == target:
                     raise OSError("disk failure")
                 original_json(path, value)
-            def write_text(path, value):
-                if path == fail_path and "rounding = 30" in value:
+            def write_text(path, value, target=fail_path):
+                if path == target and "rounding = 30" in value:
                     raise OSError("disk failure")
                 original_text(path, value)
             with self.subTest(path=fail_path), patch.object(appearance, "atomic_json", side_effect=write_json), patch.object(appearance, "atomic_text", side_effect=write_text):

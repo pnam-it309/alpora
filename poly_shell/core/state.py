@@ -2,17 +2,21 @@
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
+
 try:
     import fcntl
 except ImportError:
     fcntl = None
 import json
+import math
 import os
-from pathlib import Path
 import re
 import shutil
 import tempfile
 import threading
+import time
+from pathlib import Path
+from typing import Any
 
 _candidate_root = Path(__file__).resolve().parents[2]
 if os.environ.get("POLY_SHELL_ROOT"):
@@ -24,6 +28,39 @@ elif Path("/usr/share/alpora/assets").exists():
 else:
     ROOT = _candidate_root
 MODES = ("work", "vibe")
+FORBIDDEN_TYPOGRAPHY_CHARS = "\n\r\0$#{}<>"
+TOUCHPAD_BOOL_KEYS = ("tapToClick", "naturalScroll", "disableWhileTyping")
+TOUCHPAD_FLOAT_RANGES = {"sensitivity": (-1.0, 1.0), "scrollFactor": (0.1, 3.0)}
+
+
+def validate_font_name(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ConfigError("Font name must be a string")
+    if any(char in value for char in FORBIDDEN_TYPOGRAPHY_CHARS):
+        raise ConfigError("Invalid font name")
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > 120:
+        raise ConfigError("Invalid font name")
+    return cleaned
+
+
+def validate_touchpad_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ConfigError("Touchpad config must be a JSON object")
+    sanitized: dict[str, Any] = {}
+    for key, val in payload.items():
+        if key in TOUCHPAD_BOOL_KEYS:
+            if type(val) is not bool:
+                raise ConfigError(f"Touchpad setting {key} must be a boolean")
+            sanitized[key] = val
+        elif key in TOUCHPAD_FLOAT_RANGES:
+            if type(val) not in (int, float) or not math.isfinite(float(val)):
+                raise ConfigError(f"Touchpad setting {key} must be a finite number")
+            low, high = TOUCHPAD_FLOAT_RANGES[key]
+            sanitized[key] = round(max(low, min(high, float(val))), 2)
+        else:
+            raise ConfigError(f"Unsupported touchpad setting: {key}")
+    return sanitized
 
 
 class ConfigError(ValueError):
@@ -76,7 +113,7 @@ def atomic_json(path, value):
                 break
             except PermissionError:
                 if attempt == 9: raise
-                import time; time.sleep(0.01)
+                time.sleep(0.01)
         if hasattr(os, "O_DIRECTORY"):
             descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
             try:
@@ -150,6 +187,7 @@ def settings_for(paths):
         raise ConfigError("bar must be an object")
     integer(bar.get("height"), 32, 80, "bar.height")
     integer(bar.get("workspaceCount"), 1, 10, "bar.workspaceCount")
+    bar["fontFamily"] = validate_font_name(bar.get("fontFamily", "Inter"))
     integer(bar.get("fontSize"), 10, 24, "bar.fontSize")
     integer(bar.get("margin"), 0, 64, "bar.margin")
     integer(bar.get("top"), 0, 64, "bar.top")
@@ -243,8 +281,8 @@ def appearance_for(paths):
 
 
 def update_session(paths, requested=None):
-    from ..theming.visual import visual_for
     from ..system.hardware import detect_hardware_profile
+    from ..theming.visual import visual_for
     with state_lock(paths):
         old = current_mode(paths)
         mode = ("vibe" if old == "work" else "work") if requested == "toggle" else (requested or old)

@@ -1,8 +1,8 @@
 """Detect portable-device capabilities without probing or changing hardware."""
 from __future__ import annotations
 
-from pathlib import Path
 import shutil
+from pathlib import Path
 
 # SMBIOS chassis types known to describe portable systems: portable, laptop,
 # notebook, sub-notebook, tablet, convertible and detachable.

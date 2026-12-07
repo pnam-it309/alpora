@@ -36,34 +36,19 @@ jobs:
           echo "Cleaned disk space:"
           df -h /
 
-      - name: 2. Prepare Live Desktop filesystem & dotfiles
+      - name: 2. Prepare ISO scripts and resolve release tag
+        id: meta
         run: |
-          echo "Injecting ALPORA user desktop and dotfiles into archiso skel..."
-          mkdir -p packaging/iso/airootfs/etc/skel/.config/hypr
-          mkdir -p packaging/iso/airootfs/etc/skel/.config/kitty
-          mkdir -p packaging/iso/airootfs/etc/skel/.config/foot
-          mkdir -p packaging/iso/airootfs/etc/skel/.config/fcitx5
-          mkdir -p packaging/iso/airootfs/usr/local/bin
-          mkdir -p packaging/iso/airootfs/opt/alpora
-
-          # Copy dotfiles for default live session
-          cp -r dotfiles/hypr/.config/hypr/* packaging/iso/airootfs/etc/skel/.config/hypr/ || true
-          cp -r dotfiles/kitty/.config/kitty/* packaging/iso/airootfs/etc/skel/.config/kitty/ || true
-          cp -r dotfiles/foot/.config/foot/* packaging/iso/airootfs/etc/skel/.config/foot/ || true
-          cp -r dotfiles/fcitx5/.config/fcitx5/* packaging/iso/airootfs/etc/skel/.config/fcitx5/ || true
-
-          # Copy neofetch-style alpora-fetch
-          cp bin/alpora-fetch packaging/iso/airootfs/usr/local/bin/alpora-fetch || true
-          chmod +x packaging/iso/airootfs/usr/local/bin/*
-
-          # Bundle local ALPORA project into live filesystem /opt/alpora for offline installation
-          rsync -av --exclude='.git' --exclude='packaging/iso/work' --exclude='packaging/iso/out' \
-            ./ packaging/iso/airootfs/opt/alpora/
-
           chmod +x packaging/iso/*.sh packaging/iso/airootfs/root/*.sh || true
+          version_tag="${{ github.event.release.tag_name }}"
+          if [[ -z "${version_tag}" ]]; then
+            pkg_ver=$(python3 -c 'import re; print(re.search(r"__version__\s*=\s*\"([^\"]+)\"", open("poly_shell/__init__.py").read()).group(1))')
+            version_tag="v${pkg_ver}"
+          fi
+          echo "release_tag=${version_tag}" >> "$GITHUB_OUTPUT"
 
       - name: 2.5. Cache Arch Pacman Packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /tmp/pacman-pkg-cache
           key: pacman-cache-${{ hashFiles('packaging/iso/packages.x86_64') }}
@@ -83,7 +68,7 @@ jobs:
               echo 'ParallelDownloads = 10' >> /etc/pacman.conf &&
               for attempt in 1 2 3; do
                 echo "Synchronizing pacman packages (attempt $attempt/3)..."
-                pacman -Sy --noconfirm --needed --disable-download-timeout archiso git python sudo && break || {
+                pacman -Sy --noconfirm --needed --disable-download-timeout archiso git python rsync sudo && break || {
                   echo "Pacman sync failed. Retrying in 5 seconds..."
                   sleep 5
                 }
@@ -102,7 +87,7 @@ jobs:
           cat sha256sums.txt
 
       - name: 5. Upload ISO Artifact (14-day retention)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: alpora-os-live-iso
           path: |
@@ -114,7 +99,7 @@ jobs:
         if: github.event_name == 'release' || inputs.upload_release == true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || 'v1.0.0' }}
+          tag_name: ${{ steps.meta.outputs.release_tag }}
           files: |
             packaging/iso/out/*.iso
             packaging/iso/out/sha256sums.txt

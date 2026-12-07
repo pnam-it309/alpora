@@ -2,18 +2,16 @@ import json
 import unittest
 
 from poly_shell.contracts import (
-    BaseDTO,
-    ShellEventEnvelope,
-    ResponseDTO,
+    AppUsageDTO,
     AudioDeviceDTO,
-    AudioStateDTO,
+    DisplayStateDTO,
     NetworkStateDTO,
     PowerStateDTO,
-    DisplayStateDTO,
-    WorkspaceDTO,
-    WindowDTO,
+    ResponseDTO,
+    ShellEventEnvelope,
     WellbeingSummaryDTO,
-    AppUsageDTO,
+    WindowDTO,
+    WorkspaceDTO,
 )
 
 

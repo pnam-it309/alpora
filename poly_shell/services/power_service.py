@@ -1,13 +1,12 @@
 """Power and battery service managing power profiles and Caffeine idle inhibition."""
 import logging
-import os
-import shutil
-import subprocess
-from typing import Optional
-from ..core.service import BaseService
+
 from ..adapters.base import SafeRunner
 from ..contracts.hardware import PowerStateDTO
+from ..core.service import BaseService
 from ..core.state import Paths
+from ..system.desktop import is_caffeine_active
+from ..system.desktop import set_caffeine as apply_caffeine
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +14,7 @@ logger = logging.getLogger(__name__)
 class PowerService(BaseService):
     """Encapsulates system power profiles, battery state, and idle inhibitor."""
 
-    def __init__(self, paths: Optional[Paths] = None):
+    def __init__(self, paths: Paths | None = None):
         super().__init__("power")
         self.paths = paths or Paths.current()
 
@@ -23,8 +22,7 @@ class PowerService(BaseService):
         return SafeRunner.is_available("powerprofilesctl") or SafeRunner.is_available("upower")
 
     def get_state(self) -> PowerStateDTO:
-        caffeine_file = self.paths.state / "caffeine.active"
-        is_caffeine = caffeine_file.exists()
+        is_caffeine = is_caffeine_active(self.paths)
         current_profile = "balanced"
         if SafeRunner.is_available("powerprofilesctl"):
             res = SafeRunner.run(["powerprofilesctl", "get"], timeout=2.0)
@@ -37,42 +35,12 @@ class PowerService(BaseService):
             caffeine_available=True,
         )
 
+    def toggle_caffeine(self) -> bool:
+        """Toggle Caffeine idle inhibition and return the new state."""
+        return self.set_caffeine(not self.get_state().caffeine)
+
     def set_caffeine(self, enabled: bool) -> bool:
-        active_marker = self.paths.state / "caffeine.active"
-        pid_file = self.paths.state / "caffeine.pid"
-        self.paths.state.mkdir(parents=True, exist_ok=True)
-        if enabled:
-            if not active_marker.exists():
-                active_marker.touch()
-            if shutil.which("systemd-inhibit"):
-                try:
-                    proc = subprocess.Popen(
-                        ["systemd-inhibit", "--what=idle:sleep", "--who=ALPORA", "--why=Caffeine active", "sleep", "infinity"],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        start_new_session=True,
-                    )
-                    pid_file.write_text(str(proc.pid))
-                except Exception as exc:
-                    logger.warning("Failed to launch systemd-inhibit: %s", exc)
-            return True
-        else:
-            if active_marker.exists():
-                try:
-                    active_marker.unlink()
-                except OSError:
-                    pass
-            if pid_file.exists():
-                try:
-                    pid = int(pid_file.read_text().strip())
-                    os.kill(pid, 15)
-                except Exception:
-                    pass
-                try:
-                    pid_file.unlink()
-                except OSError:
-                    pass
-            return False
+        return apply_caffeine(self.paths, enabled)
 
     def set_profile(self, profile: str) -> bool:
         safe_profiles = {"balanced", "power-saver", "performance"}

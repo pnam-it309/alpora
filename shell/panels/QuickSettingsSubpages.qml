@@ -234,7 +234,13 @@ ColumnLayout {
         text: I18n.tr("bluetooth.pair_new")
         symbol: "bluetooth"
         enabled: Session.bluetoothEnabled
-        onClicked: root.popup.launchTerminal(["bluetoothctl"])
+        onClicked: root.popup.page = "bluetooth-pair"
+    }
+
+    // Native Bluetooth pairing subpage
+    QuickBluetoothPairSubpage {
+        visible: root.popup.page === "bluetooth-pair"
+        popup: root.popup
     }
 
     // Password connection subpage

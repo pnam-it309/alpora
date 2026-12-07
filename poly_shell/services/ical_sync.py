@@ -1,21 +1,21 @@
 """RFC 5545 iCalendar (.ics) generator and parser for ALPORA Day Planner."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import re
 import uuid
-from typing import Any, Dict, List, Tuple
+from datetime import datetime, timezone
+from typing import Any
 
 from ..core.state import ConfigError
 
 
-def unfold_ics(content: str) -> List[str]:
+def unfold_ics(content: str) -> list[str]:
     """Unfold lines split according to RFC 5545 section 3.1 (lines beginning with space/tab)."""
-    lines: List[str] = []
+    lines: list[str] = []
     for raw_line in content.splitlines():
         if not raw_line:
             continue
-        if (raw_line.startswith(" ") or raw_line.startswith("\t")) and lines:
+        if (raw_line.startswith((" ", "\t"))) and lines:
             lines[-1] += raw_line[1:]
         else:
             lines.append(raw_line)
@@ -39,7 +39,7 @@ def unescape_ics(text: str) -> str:
     return text.replace("\\\\", "\\")
 
 
-def parse_ics_date_time(raw_dt: str) -> Tuple[str, str]:
+def parse_ics_date_time(raw_dt: str) -> tuple[str, str]:
     """Extract YYYY-MM-DD and HH:MM from iCal DATE or DATE-TIME strings."""
     # Match YYYYMMDDTHHMMSS or YYYYMMDDTHHMM or YYYYMMDD, removing trailing Z or TZ offsets
     clean = re.sub(r"^.*:", "", raw_dt).strip().rstrip("Z")
@@ -73,7 +73,7 @@ def parse_ics_trigger(trigger: str) -> int:
     return 15
 
 
-def export_to_ics(events: List[Dict[str, Any]], tasks: List[Dict[str, Any]]) -> str:
+def export_to_ics(events: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> str:
     """Export planner events and tasks to a valid RFC 5545 iCalendar string."""
     now_utc = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
@@ -140,18 +140,18 @@ def export_to_ics(events: List[Dict[str, Any]], tasks: List[Dict[str, Any]]) -> 
     return "\r\n".join(lines)
 
 
-def import_from_ics(ics_content: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def import_from_ics(ics_content: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse an RFC 5545 iCalendar string into events and tasks."""
     lines = unfold_ics(ics_content)
     if not any("BEGIN:VCALENDAR" in l.upper() for l in lines):
         raise ConfigError("Invalid iCalendar file: Missing BEGIN:VCALENDAR")
 
-    events: List[Dict[str, Any]] = []
-    tasks: List[Dict[str, Any]] = []
+    events: list[dict[str, Any]] = []
+    tasks: list[dict[str, Any]] = []
 
     current_block: str | None = None
-    item_props: Dict[str, str] = {}
-    current_alarm: Dict[str, str] = {}
+    item_props: dict[str, str] = {}
+    current_alarm: dict[str, str] = {}
     in_alarm = False
 
     for line in lines:
@@ -177,7 +177,7 @@ def import_from_ics(ics_content: str) -> Tuple[List[Dict[str, Any]], List[Dict[s
             d_str, t_str = parse_ics_date_time(dt_raw)
             ev_id = item_props.get("UID", "").split("@")[0].strip() or uuid.uuid4().hex
 
-            ev: Dict[str, Any] = {
+            ev: dict[str, Any] = {
                 "id": ev_id,
                 "date": d_str,
                 "time": t_str,

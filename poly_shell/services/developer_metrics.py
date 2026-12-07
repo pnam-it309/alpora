@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import csv
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 
 def _read_cpu_times():
@@ -188,10 +188,10 @@ def _gpu():
             if not busy.is_file():
                 continue
 
-            def read_first(names):
+            def read_first(names, base=device):
                 for name in names:
                     try:
-                        return _number((device / name).read_text(encoding="ascii"))
+                        return _number((base / name).read_text(encoding="ascii"))
                     except OSError:
                         continue
                 return None

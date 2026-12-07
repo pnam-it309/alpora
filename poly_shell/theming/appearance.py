@@ -2,14 +2,21 @@
 import json
 import os
 import re
-from datetime import datetime
-from pathlib import Path
 import subprocess
 import tempfile
+from datetime import datetime
+from pathlib import Path
 
-from ..core.state import (ConfigError, atomic_json, current_mode, profile_for, settings_for,
-                    appearance_for, state_lock)
-from .visual import DEFAULTS, validate, visual_for, lua_for
+from ..core.state import (
+    ConfigError,
+    appearance_for,
+    atomic_json,
+    current_mode,
+    profile_for,
+    settings_for,
+    state_lock,
+)
+from .visual import DEFAULTS, lua_for, validate, visual_for
 
 
 def generated_path(paths):

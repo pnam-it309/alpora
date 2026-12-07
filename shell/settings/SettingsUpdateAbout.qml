@@ -27,7 +27,7 @@ ScrollView {
 
     function launchTerminal(args: var): void {
         const term = (Session.settings && Session.settings.apps && Session.settings.apps.terminal) ? Session.settings.apps.terminal : ["kitty"];
-        Quickshell.execDetached(term.concat(["-e"]).concat(args));
+        Session.launchCommand("", term.concat(["-e"]).concat(args));
     }
 
     function checkUpdates(): void {

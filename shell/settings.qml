@@ -51,7 +51,7 @@ ShellRoot {
         }
     }
     function restoreWindow(): void {
-        if (!Hyprland.usingLua || root.restoringWindow) return;
+        if (!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || !Hyprland.usingLua || root.restoringWindow) return;
         root.restoringWindow = true;
         geometryRestore.restart();
     }
@@ -78,7 +78,11 @@ ShellRoot {
         settingsWindow.visible = true;
         settingsWindow.minimized = false;
         root.restoreWindow();
-        Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ window = "class:^poly-shell-settings$" })' : 'focuswindow class:^poly-shell-settings$');
+        if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) {
+            Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ window = "class:^poly-shell-settings$" })' : 'focuswindow class:^poly-shell-settings$');
+        } else if (Quickshell.env("SWAYSOCK")) {
+            Quickshell.execDetached(["swaymsg", '[app_id="^poly-shell-settings$"] focus']);
+        }
     }
     function setWallpaper(path: string): void {
         if (wallpaperWriter.running) return;
@@ -106,9 +110,10 @@ ShellRoot {
     }
     Connections {
         target: Hyprland
+        enabled: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         function onRawEvent(event): void { if (["monitoradded", "monitoraddedv2", "monitorremoved", "configreloaded"].includes(event.name)) monitorRefresh.restart(); }
     }
-    Timer { id: monitorRefresh; interval: 150; onTriggered: if (!monitorReader.running) monitorReader.running = true }
+    Timer { id: monitorRefresh; interval: 150; onTriggered: if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !monitorReader.running) monitorReader.running = true }
     Timer { interval: 5000; repeat: true; running: settingsWindow.visible && !settingsWindow.minimized; onTriggered: Desktop.request("status", "") }
     Process {
         id: wallpaperWriter
@@ -122,7 +127,7 @@ ShellRoot {
         nameFilters: [I18n.tr("theme.image_filter")]
         onAccepted: ThemeState.importImage(decodeURIComponent(String(selectedFile).replace(/^file:\/\//, "")))
     }
-    Component.onCompleted: { monitorReader.running = true; Desktop.request("status", ""); }
+    Component.onCompleted: { if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) monitorReader.running = true; Desktop.request("status", ""); }
     // qmllint disable uncreatable-type
     FloatingWindow {
         // qmllint enable uncreatable-type

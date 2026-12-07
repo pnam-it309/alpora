@@ -1,16 +1,16 @@
 """Persistent ring buffer and IPC event dispatcher for notification history."""
 from __future__ import annotations
 
-from collections import deque
-from dataclasses import asdict, dataclass, field
 import json
 import logging
 import os
-from pathlib import Path
 import tempfile
 import threading
 import time
-from typing import Any, Dict, List, Optional, Set, Union
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
 
 from ..contracts.base import BaseDTO, ShellEventEnvelope
 from .state import Paths
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class NotificationItem(BaseDTO):
     """Standardized representation of an individual notification record."""
 
-    id: Union[str, int]
+    id: str | int
     app_name: str = "System"
     summary: str = ""
     body: str = ""
@@ -30,12 +30,12 @@ class NotificationItem(BaseDTO):
     timestamp: float = field(default_factory=time.time)
     app_icon: str = ""
     category: str = ""
-    actions: Dict[str, str] = field(default_factory=dict)
+    actions: dict[str, str] = field(default_factory=dict)
     read: bool = False
     archived: bool = True
 
     @classmethod
-    def sanitize(cls, data: Dict[str, Any]) -> "NotificationItem":
+    def sanitize(cls, data: dict[str, Any]) -> NotificationItem:
         """Instantiate item ensuring safe defaults and string conversions."""
         raw_id = data.get("id")
         if raw_id is None or str(raw_id).strip() == "":
@@ -71,16 +71,16 @@ class NotificationHistory:
 
     def __init__(
         self,
-        storage_path: Optional[Union[str, Path]] = None,
+        storage_path: str | Path | None = None,
         max_size: int = DEFAULT_MAX_SIZE,
-        ipc_server: Optional[Any] = None,
+        ipc_server: Any | None = None,
     ) -> None:
         self.max_size = max(1, int(max_size))
         self.storage_path = Path(storage_path) if storage_path else (Paths.current().state / "notification-history.json")
         self.ipc_server = ipc_server
         self._lock = threading.RLock()
-        self._buffer: deque[Dict[str, Any]] = deque(maxlen=self.max_size)
-        self._hidden_ids: Set[str] = set()
+        self._buffer: deque[dict[str, Any]] = deque(maxlen=self.max_size)
+        self._hidden_ids: set[str] = set()
         self.load()
 
     def load(self) -> None:
@@ -123,32 +123,37 @@ class NotificationHistory:
                     "version": 1,
                     "max_size": self.max_size,
                     "updated_at": time.time(),
-                    "hidden": sorted(list(self._hidden_ids)),
+                    "hidden": sorted(self._hidden_ids),
                     "items": list(self._buffer),
                 }
                 serialized = json.dumps(payload, indent=2, ensure_ascii=False)
-                temp_file = tempfile.NamedTemporaryFile(
+                with tempfile.NamedTemporaryFile(
                     mode="w",
                     dir=str(self.storage_path.parent),
                     delete=False,
                     encoding="utf-8",
-                )
+                ) as temp_file:
+                    temp_name = temp_file.name
+                    try:
+                        temp_file.write(serialized)
+                        temp_file.flush()
+                        os.fsync(temp_file.fileno())
+                    except Exception:
+                        if os.path.exists(temp_name):
+                            os.unlink(temp_name)
+                        raise
                 try:
-                    temp_file.write(serialized)
-                    temp_file.flush()
-                    os.fsync(temp_file.fileno())
-                    temp_file.close()
-                    os.replace(temp_file.name, str(self.storage_path))
+                    os.replace(temp_name, str(self.storage_path))
                     return True
                 except Exception:
-                    if os.path.exists(temp_file.name):
-                        os.unlink(temp_file.name)
+                    if os.path.exists(temp_name):
+                        os.unlink(temp_name)
                     raise
             except Exception as exc:
                 logger.error("Failed saving notification history to %s: %s", self.storage_path, exc)
                 return False
 
-    def add(self, notification: Union[NotificationItem, Dict[str, Any]]) -> Dict[str, Any]:
+    def add(self, notification: NotificationItem | dict[str, Any]) -> dict[str, Any]:
         """Add notification to ring buffer, evicting oldest if max_size is exceeded."""
         with self._lock:
             raw_dict = notification.to_dict() if isinstance(notification, NotificationItem) else notification
@@ -171,11 +176,11 @@ class NotificationHistory:
 
     def get_history(
         self,
-        limit: Optional[int] = None,
-        app: Optional[str] = None,
+        limit: int | None = None,
+        app: str | None = None,
         unread_only: bool = False,
-        query: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+        query: str | None = None,
+    ) -> list[dict[str, Any]]:
         """Retrieve recent notifications ordered newest first, with optional filters."""
         with self._lock:
             items = list(reversed(self._buffer))
@@ -197,10 +202,10 @@ class NotificationHistory:
                 items = items[:limit]
             return items
 
-    def get_grouped_by_app(self, limit_per_app: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:
+    def get_grouped_by_app(self, limit_per_app: int | None = None) -> dict[str, list[dict[str, Any]]]:
         """Group notifications by application name, ordered newest first."""
         with self._lock:
-            groups: Dict[str, List[Dict[str, Any]]] = {}
+            groups: dict[str, list[dict[str, Any]]] = {}
             for item in reversed(self._buffer):
                 app = item.get("app_name") or "System"
                 if app not in groups:
@@ -209,7 +214,7 @@ class NotificationHistory:
                     groups[app].append(item)
             return groups
 
-    def clear(self, app: Optional[str] = None) -> int:
+    def clear(self, app: str | None = None) -> int:
         """Clear all notifications or only those originating from a specific application."""
         with self._lock:
             initial_count = len(self._buffer)
@@ -232,7 +237,7 @@ class NotificationHistory:
             )
             return cleared_count
 
-    def dismiss(self, notification_id: Union[str, int]) -> bool:
+    def dismiss(self, notification_id: str | int) -> bool:
         """Dismiss single notification from history by ID."""
         with self._lock:
             str_id = str(notification_id)
@@ -253,8 +258,8 @@ class NotificationHistory:
 
     def mark_as_read(
         self,
-        notification_id: Optional[Union[str, int]] = None,
-        app: Optional[str] = None,
+        notification_id: str | int | None = None,
+        app: str | None = None,
     ) -> int:
         """Mark single, per-app, or all notifications as read."""
         with self._lock:
@@ -275,10 +280,10 @@ class NotificationHistory:
                 )
             return updated
 
-    def get_summary(self) -> Dict[str, Any]:
+    def get_summary(self) -> dict[str, Any]:
         """Calculate counts for total, unread, critical, and per-app distribution."""
         with self._lock:
-            app_counts: Dict[str, int] = {}
+            app_counts: dict[str, int] = {}
             unread_count = 0
             critical_count = 0
             for item in self._buffer:
@@ -294,10 +299,10 @@ class NotificationHistory:
                 "unread": unread_count,
                 "critical": critical_count,
                 "app_counts": app_counts,
-                "apps": sorted(list(app_counts.keys())),
+                "apps": sorted(app_counts.keys()),
             }
 
-    def _broadcast(self, action: str, data: Dict[str, Any]) -> None:
+    def _broadcast(self, action: str, data: dict[str, Any]) -> None:
         """Broadcast real-time push event to connected IPC socket clients."""
         if not self.ipc_server or not getattr(self.ipc_server, "is_running", False):
             return
@@ -315,7 +320,7 @@ class NotificationHistory:
         """Register Zero-Fork JSON-RPC endpoints on IPCServer."""
         self.ipc_server = ipc_server
 
-        def _handle_list(p: Dict[str, Any]) -> Dict[str, Any]:
+        def _handle_list(p: dict[str, Any]) -> dict[str, Any]:
             return {
                 "notifications": self.get_history(
                     limit=p.get("limit"),
@@ -326,23 +331,23 @@ class NotificationHistory:
                 "summary": self.get_summary(),
             }
 
-        def _handle_grouped(p: Dict[str, Any]) -> Dict[str, Any]:
+        def _handle_grouped(p: dict[str, Any]) -> dict[str, Any]:
             return {
                 "groups": self.get_grouped_by_app(limit_per_app=p.get("limit_per_app")),
                 "summary": self.get_summary(),
             }
 
-        def _handle_add(p: Dict[str, Any]) -> Dict[str, Any]:
+        def _handle_add(p: dict[str, Any]) -> dict[str, Any]:
             item = p.get("notification") if isinstance(p.get("notification"), dict) else p
             return {"success": True, "item": self.add(item)}
 
-        def _handle_clear(p: Dict[str, Any]) -> Dict[str, Any]:
+        def _handle_clear(p: dict[str, Any]) -> dict[str, Any]:
             return {"success": True, "cleared": self.clear(app=p.get("app"))}
 
-        def _handle_dismiss(p: Dict[str, Any]) -> Dict[str, Any]:
+        def _handle_dismiss(p: dict[str, Any]) -> dict[str, Any]:
             return {"success": self.dismiss(notification_id=p.get("id"))}
 
-        def _handle_mark_read(p: Dict[str, Any]) -> Dict[str, Any]:
+        def _handle_mark_read(p: dict[str, Any]) -> dict[str, Any]:
             return {"success": True, "count": self.mark_as_read(notification_id=p.get("id"), app=p.get("app"))}
 
         ipc_server.register_handler("notifications.list", _handle_list)
@@ -354,14 +359,14 @@ class NotificationHistory:
         ipc_server.register_handler("notifications.summary", lambda _p: self.get_summary())
 
 
-_notification_history_singleton: Optional[NotificationHistory] = None
+_notification_history_singleton: NotificationHistory | None = None
 _singleton_lock = threading.Lock()
 
 
 def get_notification_history(
-    storage_path: Optional[Union[str, Path]] = None,
+    storage_path: str | Path | None = None,
     max_size: int = NotificationHistory.DEFAULT_MAX_SIZE,
-    ipc_server: Optional[Any] = None,
+    ipc_server: Any | None = None,
 ) -> NotificationHistory:
     """Retrieve or initialize global NotificationHistory instance."""
     global _notification_history_singleton

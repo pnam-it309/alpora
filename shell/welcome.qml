@@ -29,7 +29,11 @@ ShellRoot {
     function show(): void {
         welcomeWindow.visible = true;
         welcomeWindow.minimized = false;
-        Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ window = "class:^poly-shell-welcome$" })' : 'focuswindow class:^poly-shell-welcome$');
+        if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) {
+            Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ window = "class:^poly-shell-welcome$" })' : 'focuswindow class:^poly-shell-welcome$');
+        } else if (Quickshell.env("SWAYSOCK")) {
+            Quickshell.execDetached(["swaymsg", '[app_id="^poly-shell-welcome$"] focus']);
+        }
     }
 
     IpcHandler {
@@ -44,7 +48,7 @@ ShellRoot {
 
     Process {
         id: dismissWriter
-        command: ["bash", "-c", "mkdir -p ~/.local/state/poly-shell && touch ~/.local/state/poly-shell/welcome-dismissed"]
+        command: ["sh", "-c", 'state="${XDG_STATE_HOME:-$HOME/.local/state}/poly-shell"; mkdir -p "$state" && : > "$state/welcome-dismissed"']
     }
 
     Process {

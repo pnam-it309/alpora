@@ -1,10 +1,11 @@
 """System and Developer Metrics Service for ALPORA Shell."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Any
+
 from ..contracts.base import BaseDTO
 from ..core.service import BaseService
 from .developer_metrics import snapshot as get_raw_snapshot
@@ -17,14 +18,14 @@ class MetricsStateDTO(BaseDTO):
     """Container DTO for full developer system metrics."""
     sampled_at: float = 0.0
     hostname: str = ""
-    cpu: Dict[str, Any] = field(default_factory=dict)
-    memory: Dict[str, Any] = field(default_factory=dict)
-    gpu: Dict[str, Any] = field(default_factory=dict)
-    network: Dict[str, Any] = field(default_factory=dict)
-    disk: Dict[str, Any] = field(default_factory=dict)
+    cpu: dict[str, Any] = field(default_factory=dict)
+    memory: dict[str, Any] = field(default_factory=dict)
+    gpu: dict[str, Any] = field(default_factory=dict)
+    network: dict[str, Any] = field(default_factory=dict)
+    disk: dict[str, Any] = field(default_factory=dict)
     uptime_seconds: int = 0
-    processes_cpu: List[Dict[str, Any]] = field(default_factory=list)
-    processes_memory: List[Dict[str, Any]] = field(default_factory=list)
+    processes_cpu: list[dict[str, Any]] = field(default_factory=list)
+    processes_memory: list[dict[str, Any]] = field(default_factory=list)
 
 
 class MetricsService(BaseService):
@@ -33,7 +34,7 @@ class MetricsService(BaseService):
     def __init__(self, cache_ttl_sec: float = 2.0):
         super().__init__("metrics")
         self._cache_ttl = cache_ttl_sec
-        self._last_snapshot: Optional[Dict[str, Any]] = None
+        self._last_snapshot: dict[str, Any] | None = None
         self._last_sampled_at: float = 0.0
 
     def health_check(self) -> bool:
@@ -45,7 +46,7 @@ class MetricsService(BaseService):
             logger.error("Metrics health check failed: %s", exc)
             return False
 
-    def get_snapshot(self) -> Dict[str, Any]:
+    def get_snapshot(self) -> dict[str, Any]:
         """Return cached or fresh metrics snapshot."""
         now = time.time()
         if self._last_snapshot is None or (now - self._last_sampled_at) > self._cache_ttl:

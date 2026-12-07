@@ -1,13 +1,14 @@
 """Saved/live terminal palettes agree without sending input to running shells."""
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from poly_shell import terminal_colors as terminal, themes
 from poly_shell.state import ConfigError
 
+from poly_shell import terminal_colors as terminal
+from poly_shell import themes
 
 PALETTE = {'background': '#172239', 'surface': '#26364b', 'text': '#edf0f4',
            'muted': '#a3adb7', 'accent': '#8aace0', 'secondary': '#c5a4d8',

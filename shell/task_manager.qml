@@ -32,7 +32,11 @@ ShellRoot {
     function show(): void {
         taskWindow.visible = true;
         taskWindow.minimized = false;
-        Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ window = "class:^poly-shell-task-manager$" })' : 'focuswindow class:^poly-shell-task-manager$');
+        if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) {
+            Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ window = "class:^poly-shell-task-manager$" })' : 'focuswindow class:^poly-shell-task-manager$');
+        } else if (Quickshell.env("SWAYSOCK")) {
+            Quickshell.execDetached(["swaymsg", '[app_id="^poly-shell-task-manager$"] focus']);
+        }
         fetchCurrentTab();
     }
 
@@ -93,8 +97,8 @@ ShellRoot {
         actionRunner.running = true;
     }
 
-    function toggleStartup(itemPath: string, enabled: bool): void {
-        actionRunner.command = [Session.controller, "tasks", "--startup-toggle", itemPath, enabled ? "on" : "off"];
+    function toggleStartup(itemFile: string, enabled: bool): void {
+        actionRunner.command = [Session.controller, "tasks", "--startup-toggle", itemFile, enabled ? "on" : "off"];
         actionRunner.running = true;
     }
 
@@ -266,7 +270,7 @@ ShellRoot {
                                         }
                                         Button {
                                             text: parent.parent.modelData.enabled ? I18n.tr("common.enable") : I18n.tr("common.disable")
-                                            onClicked: root.toggleStartup(parent.parent.modelData.path, !parent.parent.modelData.enabled)
+                                            onClicked: root.toggleStartup(parent.parent.modelData.file || parent.parent.modelData.path, !parent.parent.modelData.enabled)
                                         }
                                     }
                                 }

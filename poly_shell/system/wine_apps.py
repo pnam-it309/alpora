@@ -5,17 +5,24 @@ UltraViewer, Notepad++) on Linux under Hyprland using Wine, with automated
 Vietnamese font fixes and XDG .desktop application menu registration.
 """
 import os
-from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional
-import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from ..core.state import ConfigError
+
+MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
+_DESKTOP_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.desktop$")
 
 # Official / verified presets for popular Windows applications needed on Linux
-KNOWN_PRESETS: Dict[str, Dict[str, Any]] = {
+KNOWN_PRESETS: dict[str, dict[str, Any]] = {
     "zalo": {
         "name": "Zalo",
         "description": "Zalo Messaging & Video Calls",
@@ -88,20 +95,71 @@ def is_wine_available() -> bool:
     return shutil.which("wine") is not None
 
 
-def download_file(url: str, destination: Path, chunk_size: int = 65536) -> Path:
-    """Downloads a file from URL with chunked stream."""
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlparse(newurl)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ConfigError("Download redirected to non-HTTPS URL")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_https_request(req: urllib.request.Request, *, timeout: float):
+    if getattr(urllib.request.urlopen, "__module__", "") != "urllib.request":
+        return urllib.request.urlopen(req, timeout=timeout)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler())
+    return opener.open(req, timeout=timeout)
+
+
+def download_file(
+    url: str,
+    destination: Path,
+    chunk_size: int = 65536,
+    max_bytes: int = MAX_DOWNLOAD_BYTES,
+) -> Path:
+    """Downloads a file from an HTTPS URL with chunked stream and size cap."""
+    if not isinstance(url, str) or not url.strip() or any(c in url for c in "\0\r\n") or re.search(r"\s", url.strip()):
+        raise ConfigError("Invalid download URL")
+    cleaned_url = url.strip()
+    parsed = urllib.parse.urlparse(cleaned_url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ConfigError(f"Download URL must use https:// (got {cleaned_url!r})")
+
     destination.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(
-        url,
+        cleaned_url,
         headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) ALPORA-Shell/1.0"}
     )
-    with urllib.request.urlopen(req, timeout=30) as response, open(destination, "wb") as out_file:
-        while True:
-            chunk = response.read(chunk_size)
-            if not chunk:
-                break
-            out_file.write(chunk)
-    return destination
+    tmp_path: str | None = None
+    try:
+        with _open_https_request(req, timeout=30) as response:
+            final_url = response.geturl()
+            if isinstance(final_url, str) and urllib.parse.urlparse(final_url).scheme != "https":
+                raise ConfigError("Download redirected to non-HTTPS URL")
+            headers = getattr(response, "headers", None)
+            content_length = headers.get("Content-Length") if headers else None
+            if content_length is not None:
+                try:
+                    if int(content_length) > max_bytes:
+                        raise ConfigError(f"Download exceeds maximum allowed size ({max_bytes} bytes)")
+                except ValueError:
+                    pass
+            total_read = 0
+            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as out_file:
+                tmp_path = out_file.name
+                while True:
+                    chunk = response.read(chunk_size)
+                    if not chunk:
+                        break
+                    total_read += len(chunk)
+                    if total_read > max_bytes:
+                        raise ConfigError(f"Download exceeds maximum allowed size ({max_bytes} bytes)")
+                    out_file.write(chunk)
+        os.replace(tmp_path, destination)
+        tmp_path = None
+        return destination
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 
 def generate_vietnamese_font_reg() -> str:
@@ -154,27 +212,56 @@ def apply_font_fixes(prefix: Path) -> bool:
             pass
 
 
+def _sanitize_desktop_field(value: str, field_name: str) -> str:
+    if not isinstance(value, str) or any(c in value for c in "\n\r\0"):
+        raise ConfigError(f"Desktop entry field {field_name!r} must not contain newlines or NUL bytes")
+    return value
+
+
 def create_desktop_entry(
     name: str,
     exec_cmd: str,
     icon: str = "application-x-ms-dos-executable",
     categories: str = "Utility;",
     comment: str = "Windows Application on ALPORA",
-    filename: Optional[str] = None
+    filename: str | None = None
 ) -> Path:
     """Creates an XDG .desktop entry so the app appears immediately in ALPORA Launcher."""
+    clean_name = _sanitize_desktop_field(name, "name")
+    clean_exec = _sanitize_desktop_field(exec_cmd, "exec_cmd")
+    clean_icon = _sanitize_desktop_field(icon, "icon")
+    clean_categories = _sanitize_desktop_field(categories, "categories")
+    clean_comment = _sanitize_desktop_field(comment, "comment")
+
     apps_dir = get_applications_dir()
-    safe_name = filename or f"alpora-wine-{name.lower().replace(' ', '-')}.desktop"
-    target = apps_dir / safe_name
+    if filename is not None:
+        if (
+            not isinstance(filename, str)
+            or any(c in filename for c in "/\\\0\r\n")
+            or ".." in filename
+            or not _DESKTOP_FILENAME_RE.fullmatch(filename)
+        ):
+            raise ConfigError(f"Invalid desktop entry filename: {filename!r}")
+        safe_name = filename
+    else:
+        slug = re.sub(r"[^a-z0-9_-]+", "-", clean_name.lower()).strip("-")[:100] or "app"
+        safe_name = f"alpora-wine-{slug}.desktop"
+
+    raw_target = apps_dir / safe_name
+    if raw_target.is_symlink():
+        raise ConfigError(f"Refusing to overwrite symlinked desktop entry: {safe_name!r}")
+    target = raw_target.resolve()
+    if not target.is_relative_to(apps_dir.resolve()):
+        raise ConfigError(f"Unsafe desktop entry target: {safe_name!r}")
 
     desktop_content = (
         "[Desktop Entry]\n"
         "Type=Application\n"
-        f"Name={name}\n"
-        f"Comment={comment}\n"
-        f"Exec={exec_cmd}\n"
-        f"Icon={icon}\n"
-        f"Categories={categories}\n"
+        f"Name={clean_name}\n"
+        f"Comment={clean_comment}\n"
+        f"Exec={clean_exec}\n"
+        f"Icon={clean_icon}\n"
+        f"Categories={clean_categories}\n"
         "Terminal=false\n"
         "StartupNotify=true\n"
         "StartupWMClass=wine\n"
@@ -189,7 +276,7 @@ def create_desktop_entry(
     return target
 
 
-def register_exe_mime_handler() -> Optional[Path]:
+def register_exe_mime_handler() -> Path | None:
     """Registers ALPORA EXE runner as default handler for .exe files."""
     desktop_file = create_desktop_entry(
         name="ALPORA Windows App Runner",
@@ -207,8 +294,8 @@ def register_exe_mime_handler() -> Optional[Path]:
 
 def run_exe_file(
     exe_path: Path,
-    prefix: Optional[Path] = None,
-    args: Optional[List[str]] = None,
+    prefix: Path | None = None,
+    args: list[str] | None = None,
     wait: bool = True
 ) -> int:
     """Executes a Windows .exe file under Wine with font and DPI environment."""
@@ -236,7 +323,7 @@ def run_exe_file(
         return 0
 
 
-def find_installed_exe(prefix: Path, patterns: List[str]) -> Optional[Path]:
+def find_installed_exe(prefix: Path, patterns: list[str]) -> Path | None:
     """Finds the main installed .exe inside a Wine prefix matching search glob patterns."""
     for pattern in patterns:
         matches = list(prefix.glob(pattern))

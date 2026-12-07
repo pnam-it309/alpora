@@ -2,9 +2,9 @@
 import argparse
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from poly_shell.commands.rice_cmd import handle_rice
@@ -120,6 +120,73 @@ class TestRicePackage(unittest.TestCase):
             code = handle_rice(self.paths, args_import)
             self.assertEqual(code, 0)
             self.assertIn("Rice Package Preview", fake_out.getvalue())
+
+    def test_import_rice_rejects_wallpaper_path_traversal(self):
+        import tarfile
+
+        from poly_shell.core.state import ConfigError
+
+        evil_rice = self.root / "evil.alpora-rice"
+        manifest = json.dumps({"name": "Evil", "wallpaper_file": "../../evil.png"}).encode("utf-8")
+        with tarfile.open(evil_rice, "w:gz") as tar:
+            info = tarfile.TarInfo("rice.json")
+            info.size = len(manifest)
+            tar.addfile(info, io.BytesIO(manifest))
+
+        with self.assertRaises(ConfigError):
+            import_rice(self.paths, evil_rice, apply=True)
+
+    def test_import_rice_rejects_symlinks_oversized_entries_and_bad_theme_schema(self):
+        import tarfile
+
+        from poly_shell.core.state import ConfigError
+
+        # 1. Symlink member in archive must be rejected
+        sym_rice = self.root / "sym.alpora-rice"
+        manifest = json.dumps({"name": "Sym"}).encode("utf-8")
+        with tarfile.open(sym_rice, "w:gz") as tar:
+            info = tarfile.TarInfo("rice.json")
+            info.size = len(manifest)
+            tar.addfile(info, io.BytesIO(manifest))
+            link = tarfile.TarInfo("theme.json")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "/etc/passwd"
+            tar.addfile(link)
+        with self.assertRaises(ConfigError):
+            import_rice(self.paths, sym_rice, apply=True)
+
+        # 2. Invalid theme.json schema must be rejected before writing
+        bad_theme_rice = self.root / "bad-theme.alpora-rice"
+        bad_theme = json.dumps({"theme": "../bad", "palette": {"accent": "not-hex"}}).encode("utf-8")
+        with tarfile.open(bad_theme_rice, "w:gz") as tar:
+            for name, payload in (("rice.json", manifest), ("theme.json", bad_theme)):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+        with self.assertRaises(ConfigError):
+            import_rice(self.paths, bad_theme_rice, apply=True)
+
+        # 3. Oversized theme.json member (> MAX_THEME_BYTES) must be rejected
+        big_rice = self.root / "big.alpora-rice"
+        big_theme = b'{"theme":"nord","pad":"' + (b"a" * (1024 * 1024 + 64)) + b'"}'
+        with tarfile.open(big_rice, "w:gz") as tar:
+            for name, payload in (("rice.json", manifest), ("theme.json", big_theme)):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+        with self.assertRaises(ConfigError):
+            import_rice(self.paths, big_rice, apply=True)
+
+        # 4. Nested control chars in theme.json must be rejected
+        nested_bad_rice = self.root / "nested-bad.alpora-rice"
+        nested_theme = json.dumps({"theme": "nord", "fonts": {"interface": "Noto\nEvil=1"}}).encode("utf-8")
+        with tarfile.open(nested_bad_rice, "w:gz") as tar:
+            for name, payload in (("rice.json", manifest), ("theme.json", nested_theme)):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+        with self.assertRaises(ConfigError):
+            import_rice(self.paths, nested_bad_rice, apply=True)
 
 
 if __name__ == "__main__":

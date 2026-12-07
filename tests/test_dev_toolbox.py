@@ -1,13 +1,12 @@
 """Unit tests for ALPORA Developer Toolbox and CLI Toolchain Hub."""
 import argparse
-import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from poly_shell.services.dev_toolbox import DevToolboxService, CURATED_CATALOG
-from poly_shell.commands.dev_cmd import handle_dev, _safe_print
+from poly_shell.commands.dev_cmd import _safe_print, handle_dev
+from poly_shell.services.dev_toolbox import CURATED_CATALOG, DevToolboxService
 
 
 class DevToolboxServiceTests(unittest.TestCase):
@@ -51,6 +50,21 @@ class DevToolboxServiceTests(unittest.TestCase):
         st_final = self.service.get_status()
         lazygit_final = next(t for t in st_final.tools if t.name == "lazygit")
         self.assertFalse(lazygit_final.installed)
+
+    def test_remove_tool_rejects_traversal_and_unmanaged_names(self):
+        """remove_tool must refuse traversal paths, absolute paths, and unmanaged files."""
+        victim = self.root_path.parent / "do_not_delete.txt"
+        victim.write_text("keep", encoding="utf-8")
+        stray_bin = self.service.bin_dir / "user_custom_bin"
+        stray_bin.parent.mkdir(parents=True, exist_ok=True)
+        stray_bin.write_text("user script", encoding="utf-8")
+
+        for bad in ("../../do_not_delete.txt", "../victim", "/etc/passwd", "-rf", "user_custom_bin", "foo/bar"):
+            with self.subTest(name=bad):
+                res = self.service.remove_tool(bad)
+                self.assertFalse(res.get("success"))
+        self.assertTrue(victim.exists())
+        self.assertTrue(stray_bin.exists())
 
     def test_doctor_diagnostics(self):
         """Doctor should diagnose $PATH and cleanup broken symlinks."""

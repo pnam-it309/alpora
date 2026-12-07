@@ -4,17 +4,17 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from ..adapters.base import SafeRunner
-from ..core.state import ConfigError, Paths, ROOT
+from ..core.state import ROOT, ConfigError, Paths
 
 logger = logging.getLogger(__name__)
 
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-def validate_monitor_spec(m: Dict[str, Any]) -> Dict[str, Any]:
+def validate_monitor_spec(m: dict[str, Any]) -> dict[str, Any]:
     """Validate and sanitize a single monitor specification."""
     if not isinstance(m, dict):
         raise ConfigError("Monitor spec must be a dictionary")
@@ -69,16 +69,16 @@ def validate_monitor_spec(m: Dict[str, Any]) -> Dict[str, Any]:
 class MonitorService:
     """Service to arrange, apply, and persist multi-monitor configurations."""
 
-    def __init__(self, paths: Optional[Paths] = None):
+    def __init__(self, paths: Paths | None = None):
         self.paths = paths or Paths.current()
 
-    def apply_and_persist(self, monitors: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def apply_and_persist(self, monitors: list[dict[str, Any]]) -> dict[str, Any]:
         """Apply monitor layout dynamically via hyprctl and persist to config files."""
         if not isinstance(monitors, list) or not monitors:
             raise ConfigError("Monitors list cannot be empty")
 
         validated = [validate_monitor_spec(m) for m in monitors]
-        commands_run: List[str] = []
+        commands_run: list[str] = []
 
         # 1. Apply to running Hyprland compositor
         for m in validated:
@@ -107,9 +107,9 @@ class MonitorService:
             "message": f"Successfully applied and persisted {len(validated)} display(s).",
         }
 
-    def apply_workspace_rules(self, active_monitors: List[Dict[str, Any]]) -> List[str]:
+    def apply_workspace_rules(self, active_monitors: list[dict[str, Any]]) -> list[str]:
         """Apply workspace to monitor bindings for multi-monitor setups."""
-        commands: List[str] = []
+        commands: list[str] = []
         if len(active_monitors) < 2:
             return commands
         m1 = active_monitors[0]["name"]
@@ -125,9 +125,9 @@ class MonitorService:
 
         return commands
 
-    def persist_configs(self, monitors: List[Dict[str, Any]]) -> List[str]:
+    def persist_configs(self, monitors: list[dict[str, Any]]) -> list[str]:
         """Write monitor configurations to Lua and Hyprland config files."""
-        persisted: List[str] = []
+        persisted: list[str] = []
 
         # A. ~/.config/hypr/config/monitors.lua
         lua_target = Path.home() / ".config/hypr/config/monitors.lua"

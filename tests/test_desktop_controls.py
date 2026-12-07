@@ -1,7 +1,7 @@
 """Unit tests for ui-scale, touchpad, and font controls in poly_shell.desktop."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from poly_shell.desktop import control
 from poly_shell.state import ConfigError, Paths, read_object, update_session
@@ -43,6 +43,15 @@ class DesktopControlsTests(unittest.TestCase):
     def test_touchpad_invalid_payload(self):
         with self.assertRaises(ConfigError):
             control(self.paths, "touchpad", "not-a-json")
+        with self.assertRaises(ConfigError):
+            control(self.paths, "touchpad", '{"unknownKey": true}')
+        with self.assertRaises(ConfigError):
+            control(self.paths, "touchpad", '{"tapToClick": "yes"}')
+        with self.assertRaises(ConfigError):
+            control(self.paths, "touchpad", '{"sensitivity": "fast"}')
+        control(self.paths, "touchpad", '{"scrollFactor": 5.0}')
+        session = read_object(self.paths.session)
+        self.assertEqual(session["settings"]["input"]["touchpad"]["scrollFactor"], 3.0)
 
     def test_font_valid_and_persisted(self):
         control(self.paths, "font", "JetBrains Mono")
@@ -52,6 +61,9 @@ class DesktopControlsTests(unittest.TestCase):
     def test_font_empty_rejected(self):
         with self.assertRaises(ConfigError):
             control(self.paths, "font", "   ")
+        for bad_font in ("Inter\n$HOME", "Inter\r", "Inter\x00", "$PATH", "#comment", "a{b}", "a<b>"):
+            with self.assertRaises(ConfigError):
+                control(self.paths, "font", bad_font)
 
     def test_gamemode_control(self):
         res = control(self.paths, "gamemode", "on")

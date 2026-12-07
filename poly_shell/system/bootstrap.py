@@ -1,17 +1,17 @@
 """Arch session setup with explicit config replacement, backups and no live reload."""
 import argparse
-from datetime import datetime
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from datetime import datetime
+from pathlib import Path
 
-from ..core.state import ROOT, Paths, ConfigError, atomic_json, update_session
-from ..theming.appearance import atomic_text, install_hook
-from .integration import install
+from ..core.state import ROOT, ConfigError, Paths, atomic_json
 from ..theming import desktop_assets
+from ..theming.appearance import atomic_text, install_hook
 from .installer_ui import InstallerUI
+from .integration import install
 
 MARKER = '-- ALPORA managed session v1'
 MAIN = '''-- ALPORA managed session v1
@@ -198,7 +198,7 @@ def main(argv=None):
             signature=os.environ.pop('HYPRLAND_INSTANCE_SIGNATURE',None)
             try:
                 with ui.stage(4,'Bring the landscape together'):
-                    from ..theming.themes import catalog, apply_theme
+                    from ..theming.themes import apply_theme, catalog
                     selected=catalog(paths)
                     theme=args.theme or selected['selected']
                     apply_theme(paths,theme,True if args.theme else selected['colorsFromWallpaper'],activate=False)
@@ -241,7 +241,7 @@ def main(argv=None):
         signature=os.environ.pop('HYPRLAND_INSTANCE_SIGNATURE',None)
         try:
             with ui.stage(5,'Bring the landscape together'):
-                from ..theming.themes import catalog, apply_theme
+                from ..theming.themes import apply_theme, catalog
                 selected=catalog(paths)
                 theme=args.theme or selected['selected']
                 apply_theme(paths,theme,True if args.theme else selected['colorsFromWallpaper'],activate=False)

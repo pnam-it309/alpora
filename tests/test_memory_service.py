@@ -56,16 +56,33 @@ class MemoryServiceTests(unittest.TestCase):
         self.assertEqual(len(state.workspaces), 2)
         self.assertEqual(state.workspaces[1].total_rss_mb, 1200.0)
 
+    @patch("poly_shell.services.memory_service.shutil.which", return_value="/usr/bin/sudo")
+    @patch("poly_shell.services.memory_service.os.access", return_value=False)
     @patch("poly_shell.adapters.base.SafeRunner.run")
-    def test_drop_caches(self, mock_run):
-        """drop_caches should execute sync and return memory diff."""
+    def test_drop_caches(self, mock_run, _mock_access, _mock_which):
+        """drop_caches should use `sudo -n tee` with stdin instead of `sh -c`."""
         mock_proc = MagicMock()
         mock_proc.returncode = 0
         mock_run.return_value = mock_proc
 
         res = self.service.drop_caches()
         self.assertTrue(res.get("success"))
-        mock_run.assert_called()
+        self.assertTrue(res.get("dropped_caches"))
+        self.assertTrue(res.get("compacted_memory"))
+        mock_run.assert_any_call(["sync"], timeout=5.0)
+        mock_run.assert_any_call(
+            ["sudo", "-n", "tee", "/proc/sys/vm/drop_caches"],
+            timeout=5.0,
+            input_text="3\n",
+        )
+        mock_run.assert_any_call(
+            ["sudo", "-n", "tee", "/proc/sys/vm/compact_memory"],
+            timeout=5.0,
+            input_text="1\n",
+        )
+        for call in mock_run.call_args_list:
+            cmd = call.args[0]
+            self.assertNotIn("sh", cmd)
 
     def test_get_zram_config(self):
         """get_zram_config returns valid systemd zram-generator config."""

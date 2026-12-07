@@ -109,11 +109,17 @@ case "$MODE" in
     record-start|--record)
         ensure_dir "$VIDEOS/Recordings"
         OUTPUT="$VIDEOS/Recordings/ALPORA-${TIMESTAMP}.mp4"
-        PID_FILE="/tmp/alpora-recorder.pid"
+        RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/alpora"
+        PID_FILE="$RUNTIME_DIR/recorder.pid"
+        install -d -m 700 "$RUNTIME_DIR"
 
-        if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-            notify "Screen Recorder" "Recording already in progress."
-            exit 0
+        if [[ -f "$PID_FILE" ]]; then
+            EXISTING_PID="$(cat "$PID_FILE")"
+            if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null; then
+                notify "Screen Recorder" "Recording already in progress."
+                exit 0
+            fi
+            rm -f "$PID_FILE"
         fi
 
         WITH_AUDIO=false
@@ -146,10 +152,11 @@ case "$MODE" in
         ;;
 
     record-stop|--stop-record)
-        PID_FILE="/tmp/alpora-recorder.pid"
+        RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/alpora"
+        PID_FILE="$RUNTIME_DIR/recorder.pid"
         if [[ -f "$PID_FILE" ]]; then
             PID="$(cat "$PID_FILE")"
-            if kill -0 "$PID" 2>/dev/null; then
+            if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null; then
                 kill -INT "$PID" 2>/dev/null || kill "$PID" 2>/dev/null
                 rm -f "$PID_FILE"
                 notify "Screen Recording" "Recording saved."

@@ -68,11 +68,16 @@ Singleton {
         const path = filePath || (Quickshell.env("HOME") + "/alpora-planner.ics");
         request("import", { file: path });
     }
+    function syncCaldav(): void {
+        request("sync", {});
+    }
     onSaved: action => {
         if (action === "export") {
             Quickshell.execDetached(["notify-send", "-a", "ALPORA", "-i", "document-export", I18n.tr("day.export_ics"), I18n.tr("day.ics_exported")]);
         } else if (action === "import") {
             Quickshell.execDetached(["notify-send", "-a", "ALPORA", "-i", "document-import", I18n.tr("day.import_ics"), I18n.tr("day.ics_imported")]);
+        } else if (action === "sync") {
+            Quickshell.execDetached(["notify-send", "-a", "ALPORA", "-i", "view-refresh", I18n.tr("day.sync_caldav"), I18n.tr("day.caldav_synced")]);
         }
     }
     Timer {

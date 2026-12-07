@@ -1,10 +1,10 @@
 """Dependency-free terminal status for real installer phases, never fake progress."""
-from contextlib import contextmanager
 import os
-from pathlib import Path
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 
 class InstallerUI:

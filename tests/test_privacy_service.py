@@ -3,8 +3,9 @@ import argparse
 import unittest
 from unittest.mock import patch
 
+from poly_shell.commands.privacy_cmd import _safe_print, handle_privacy
+from poly_shell.core.state import ConfigError
 from poly_shell.services.privacy_service import PrivacyService
-from poly_shell.commands.privacy_cmd import handle_privacy, _safe_print
 
 
 class PrivacyServiceTests(unittest.TestCase):
@@ -34,6 +35,15 @@ class PrivacyServiceTests(unittest.TestCase):
         res = self.service.set_permission("com.discordapp.Discord", "mic", False)
         self.assertTrue(res.get("success"))
         self.assertFalse(res.get("allowed"))
+
+    def test_rejects_invalid_flatpak_app_id(self):
+        for bad_app in ("", "--filesystem=host", "-bad", "../evil", "org/app", "com.app\nid"):
+            with self.assertRaises(ConfigError):
+                self.service.isolate_app(bad_app)
+            with self.assertRaises(ConfigError):
+                self.service.set_permission(bad_app, "mic", False)
+        with self.assertRaises(ConfigError):
+            self.service.set_permission("com.discordapp.Discord", ["mic"], False)  # type: ignore[arg-type]
 
 
 class PrivacyCommandTests(unittest.TestCase):

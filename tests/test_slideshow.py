@@ -1,8 +1,9 @@
 """File picker backends and wallpaper slideshow."""
-from pathlib import Path
+import itertools
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from poly_shell.core.state import ConfigError, Paths, read_object, update_session
@@ -76,7 +77,7 @@ class SlideshowTests(unittest.TestCase):
         with patch.object(themes, 'import_wallpaper', side_effect=lambda p, v: seen.append(v) or {'imported': 'c'}), \
              patch.object(themes, 'apply_theme', return_value={}):
             for _ in range(6): slideshow.next_image(self.paths)
-        self.assertTrue(all(a != b for a, b in zip(seen, seen[1:])))
+        self.assertTrue(all(a != b for a, b in itertools.pairwise(seen)))
         empty = self.folder.parent / 'empty'; empty.mkdir()
         slideshow.set_config(self.paths, {'folder': str(empty)})
         with self.assertRaises(ConfigError): slideshow.next_image(self.paths)

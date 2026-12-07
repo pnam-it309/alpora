@@ -11,6 +11,7 @@ import Quickshell.Networking
 import Quickshell.Bluetooth
 import "../logic/StatusLogic.js" as StatusLogic
 import "../logic/AppearanceCatalog.js" as AppearanceCatalog
+import "../logic/AppLaunch.js" as AppLaunch
 
 Singleton {
     id: root
@@ -177,18 +178,43 @@ Singleton {
         modeWriter.running = true;
     }
 
+    readonly property string appLauncherName: "alpora"
+    readonly property var appSlices: ({ lock: "session.slice" })
+
+    function launchCommand(appId: string, argv: var, workingDirectory = "", slice = ""): void {
+        const runArgv = AppLaunch.buildCommand({
+            launcher: root.appLauncherName,
+            appId: appId,
+            argv: argv,
+            workingDirectory: workingDirectory || "",
+            slice: slice || "app.slice"
+        });
+        if (runArgv.length)
+            Quickshell.execDetached(runArgv);
+    }
+
+    function launchEntry(entry: var): void {
+        if (!entry || !entry.command || !entry.command.length)
+            return;
+        launchCommand(entry.id || "", entry.command, entry.workingDirectory || "");
+    }
+
     function launch(name: string): void {
         const command = settings.apps ? settings.apps[name] : null;
         if (command && command.length)
-            Quickshell.execDetached(command);
+            launchCommand("", command, "", root.appSlices[name] || "app.slice");
     }
 
     function focusWorkspace(workspaceId: int): void {
         if (workspaceId < 1 || workspaceId > 10)
             return;
-        Hyprland.dispatch(Hyprland.usingLua
-            ? "hl.dsp.focus({ workspace = " + workspaceId + " })"
-            : "workspace " + workspaceId);
+        if (WindowTracker.isHyprland) {
+            Hyprland.dispatch(Hyprland.usingLua
+                ? "hl.dsp.focus({ workspace = " + workspaceId + " })"
+                : "workspace " + workspaceId);
+        } else {
+            WindowTracker.focusWorkspace(workspaceId);
+        }
     }
 
     function toggleQuickSettings(screenName: string): void {

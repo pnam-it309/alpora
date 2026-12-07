@@ -1,12 +1,13 @@
 # Maintainer: Alpora Developers <https://github.com/pnam-it309/alpora>
 pkgname=alpora-shell-git
 _pkgname=alpora
-pkgver=1.1.0.r20261128.cb7a50f
+pkgver=1.3.0.r20261128.cb7a50f
 pkgrel=1
 pkgdesc="Fluid Wayland desktop shell, multi-compositor HAL, and workspace control center built with Quickshell"
-arch=('any')
+arch=('x86_64' 'aarch64')
 url="https://github.com/pnam-it309/alpora"
 license=('MIT')
+makedepends=('git' 'gcc')
 depends=(
     'hyprland'
     'quickshell'
@@ -48,7 +49,12 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd "$srcdir/$_pkgname"
-    printf "1.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    printf "1.3.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "$srcdir/$_pkgname"
+    cc -std=c11 -O2 -Wall -Wextra -Werror -o poly-ipc-fast poly_shell/core/fast_ipc_client.c
 }
 
 package() {
@@ -69,14 +75,18 @@ package() {
     cp -r scripts "$pkgdir/usr/share/alpora/"
     cp -r install "$pkgdir/usr/share/alpora/"
 
-    # Install Systemd user service
+    # Install Systemd user services and session target
     install -dm755 "$pkgdir/usr/lib/systemd/user"
     install -m644 dotfiles/systemd/.config/systemd/user/poly-shell.service "$pkgdir/usr/lib/systemd/user/poly-shell.service"
+    install -m644 dotfiles/systemd/.config/systemd/user/alpora-shell.service "$pkgdir/usr/lib/systemd/user/alpora-shell.service"
+    install -m644 dotfiles/systemd/.config/systemd/user/alpora-watchdog.service "$pkgdir/usr/lib/systemd/user/alpora-watchdog.service"
+    install -m644 dotfiles/systemd/.config/systemd/user/alpora-session.target "$pkgdir/usr/lib/systemd/user/alpora-session.target"
 
     # Install Executable Binaries
     install -dm755 "$pkgdir/usr/bin"
     install -m755 bin/poly-shell "$pkgdir/usr/bin/poly-shell"
     install -m755 bin/alpora-fetch "$pkgdir/usr/bin/alpora-fetch"
+    install -m755 poly-ipc-fast "$pkgdir/usr/bin/poly-ipc-fast"
 
     # Install Desktop Entry
     install -dm755 "$pkgdir/usr/share/applications"

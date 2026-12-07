@@ -14,19 +14,40 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  prepare:
+    name: Check AUR Deploy Credentials
+    runs-on: ubuntu-latest
+    outputs:
+      has_key: ${{ steps.check.outputs.has_key }}
+    steps:
+      - name: Check AUR SSH secret availability
+        id: check
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [[ -n "${AUR_SSH_PRIVATE_KEY}" ]]; then
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "Notice: AUR_SSH_PRIVATE_KEY secret is not configured; skipping AUR publish."
+          fi
+
   publish-aur:
     name: Sync and Publish alpora-shell-git to AUR
+    needs: prepare
+    if: needs.prepare.outputs.has_key == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Deploy to AUR
-        uses: KSXGitHub/github-actions-deploy-aur@v4
-        if: env.AUR_SSH_PRIVATE_KEY != ''
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
         with:
           pkgname: alpora-shell-git
           pkgbuild: packaging/aur/PKGBUILD

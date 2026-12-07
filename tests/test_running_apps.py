@@ -1,6 +1,12 @@
 """ALPORA process manager helper tests; does not send signals to real processes."""
 import unittest
-from poly_shell.running_apps import _app_key, _safe_command, _process_matches_app, _descendant_distance
+
+from poly_shell.running_apps import (
+    _app_key,
+    _descendant_distance,
+    _process_matches_app,
+    _safe_command,
+)
 
 
 class RunningAppsHelperTests(unittest.TestCase):
@@ -27,11 +33,12 @@ class RunningAppsHelperTests(unittest.TestCase):
         self.assertIn("<redacted>", command)
 
     def test_running_apps_cli_snapshot_handler(self):
-        from poly_shell.commands.running_apps_cmd import handle_running_apps
-        from argparse import Namespace
         import io
-        import sys
         import json
+        import sys
+        from argparse import Namespace
+
+        from poly_shell.commands.running_apps_cmd import handle_running_apps
 
         captured = io.StringIO()
         old_stdout = sys.stdout

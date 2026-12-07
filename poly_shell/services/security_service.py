@@ -3,22 +3,31 @@ from __future__ import annotations
 
 import logging
 import os
-from pathlib import Path
 import shutil
 import stat
-from typing import Any, Dict, List, Optional
+from pathlib import Path
 
 from ..adapters.base import SafeRunner
 from ..contracts.hardware import SecurityAuditDTO
 from ..core.service import BaseService
+from ..core.state import Paths
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_ipc_socket_path(paths: Paths | None = None) -> Path:
+    """Resolve the active ALPORA IPC socket path from POLY_SHELL_SOCK or runtime state."""
+    env_sock = os.environ.get("POLY_SHELL_SOCK", "").strip()
+    if env_sock and ":" not in env_sock:
+        return Path(env_sock)
+    active_paths = paths or Paths.current()
+    return active_paths.runtime / "ipc.sock"
 
 
 class SecurityService(BaseService):
     """Domain service auditing and recommending Linux security & kernel optimizations."""
 
-    def __init__(self, socket_path: Optional[Path] = None):
+    def __init__(self, socket_path: Path | None = None):
         super().__init__("security")
         self.socket_path = socket_path
 
@@ -71,21 +80,34 @@ class SecurityService(BaseService):
         return False
 
     def is_socket_secure(self) -> bool:
-        """Verify that the ALPORA IPC socket path has strict permissions (0o600 / 0o700)."""
-        if not self.socket_path or not self.socket_path.exists():
-            return True
+        """Verify that the ALPORA IPC socket exists, is user-owned, and has strict permissions (<= 0o600)."""
+        if self.socket_path is None:
+            return False
         try:
-            mode = stat.S_IMODE(self.socket_path.stat().st_mode)
-            parent_mode = stat.S_IMODE(self.socket_path.parent.stat().st_mode)
-            # Socket should not be world-readable or world-writable
-            return (mode & 0o077) == 0 and (parent_mode & 0o077) == 0
+            sock_stat = self.socket_path.lstat()
+            parent_stat = self.socket_path.parent.lstat()
         except OSError:
             return False
+
+        if stat.S_ISLNK(sock_stat.st_mode) or not stat.S_ISSOCK(sock_stat.st_mode):
+            return False
+        if stat.S_ISLNK(parent_stat.st_mode) or not stat.S_ISDIR(parent_stat.st_mode):
+            return False
+
+        if hasattr(os, "getuid"):
+            uid = os.getuid()
+            if sock_stat.st_uid != uid or parent_stat.st_uid != uid:
+                return False
+
+        mode = stat.S_IMODE(sock_stat.st_mode)
+        parent_mode = stat.S_IMODE(parent_stat.st_mode)
+        # Socket permissions must not exceed 0o600 and parent dir must not exceed 0o700
+        return (mode & ~0o600) == 0 and (parent_mode & ~0o700) == 0
 
     def audit(self) -> SecurityAuditDTO:
         """Run an exhaustive security & multi-core performance audit."""
         score = 0
-        recommendations: List[str] = []
+        recommendations: list[str] = []
 
         # 1. Wayland Session Isolation (+20)
         wayland = self.is_wayland_active()
@@ -203,7 +225,7 @@ class SecurityService(BaseService):
             "vm.dirty_background_ratio = 5\n"
         )
 
-    def get_hardening_commands(self) -> List[str]:
+    def get_hardening_commands(self) -> list[str]:
         """Return the exact sequence of bash commands to harden Arch Linux."""
         return [
             "# 1. Kích hoạt và cấu hình tường lửa UFW (chặn vào, mở ra, cho phép ALPORA Phone)",

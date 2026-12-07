@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from typing import Sequence
+from collections.abc import Sequence
+from typing import ClassVar
 
 from ..core.resilience import CircuitBreaker
 
@@ -11,7 +12,7 @@ from ..core.resilience import CircuitBreaker
 class SafeRunner:
     """Wrapper around subprocess.run with defensive failure modes and circuit breaking."""
 
-    _breakers: dict[str, CircuitBreaker] = {}
+    _breakers: ClassVar[dict[str, CircuitBreaker]] = {}
 
     @classmethod
     def get_circuit_breaker(cls, binary: str) -> CircuitBreaker:
@@ -40,6 +41,7 @@ class SafeRunner:
         default_output: str = "",
         use_circuit_breaker: bool = True,
         timeout_sec: float | None = None,
+        input_text: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         """Execute a command safely with Circuit Breaker protection. Never raises FileNotFoundError or TimeoutExpired."""
         if timeout_sec is not None:
@@ -77,6 +79,7 @@ class SafeRunner:
                 list(cmd),
                 capture_output=True,
                 text=True,
+                input=input_text,
                 timeout=timeout,
                 check=check,
             )

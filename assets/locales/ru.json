@@ -1055,5 +1055,16 @@
   "arcade.fish_than_thoai": "Мифическая рыба-дракон",
   "arcade.fish_specs": "{weight} кг · {length} см",
   "arcade.fish_again": "Нажмите, чтобы забросить снова",
-  "arcade.play_again": "Играть снова"
+  "arcade.play_again": "Играть снова",
+  "bluetooth.pair_device": "Сопряжение устройства Bluetooth",
+  "bluetooth.confirm_passkey": "Подтвердите, что ключ совпадает на устройстве:",
+  "bluetooth.enter_pin": "Введите PIN-код при необходимости (оставьте пустым для автосопряжения):",
+  "bluetooth.pairing": "Сопряжение...",
+  "bluetooth.confirm": "Подтвердить",
+  "bluetooth.pair": "Сопрячь",
+  "bluetooth.scan": "Поиск устройств",
+  "bluetooth.scanning": "Поиск устройств поблизости...",
+  "bluetooth.no_discovered": "Устройства Bluetooth не найдены. Включите режим сопряжения и повторите поиск.",
+  "day.sync_caldav": "Синхронизировать CalDAV",
+  "day.caldav_synced": "Планировщик синхронизирован с удалённым календарём CalDAV."
 }

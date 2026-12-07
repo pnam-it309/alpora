@@ -14,8 +14,9 @@ checkout, not a folder to delete after installation.
 | `poly_shell/` | Python configuration, integrations and CLI modules |
 | `shell/` | Quickshell QML, including settings, themes and compiled shaders |
 | `assets/` | Wallpapers, palette definitions, icons and lockscreen materials |
-| `integrations/` | Managed Hyprland Lua, idle, screenshot and installer helpers |
-| `profiles/desktop.json` | Public reference defaults for missing preferences |
+| `config/` | Default configuration profiles and public reference defaults |
+| `dotfiles/` | Managed Hyprland Lua, idle, screenshot and installer helpers |
+| `packaging/` | Arch AUR (`PKGBUILD`), Python package metadata and ISO recipes |
 | `scripts/` | Setup entry point, asset builders and development checks |
 | `tests/` | Automated Python and JavaScript-backed checks |
 | `docs/` | Usage, recovery, limitations and media provenance |
@@ -33,7 +34,7 @@ required by the distributed session.
 | `~/.local/bin/poly-shell` | Symlink to `bin/poly-shell` |
 | `~/.local/bin/alpora-fetch` | Symlink to `bin/alpora-fetch` |
 | `~/.config/quickshell/poly-shell` | Symlink to the QML source directory |
-| `~/.config/systemd/user/poly-shell.service` | Supervised desktop process |
+| `~/.config/systemd/user/poly-shell.service` | Supervised desktop process (`session.slice`) |
 | `~/.local/share/applications/poly-shell-settings.desktop` | Settings launcher |
 | `~/.config/hypr/` | Full install: managed Lua session, appearance, lock, idle and screenshot helpers |
 | `~/.config/poly-shell/` | Preferences, custom themes and private desktop data |

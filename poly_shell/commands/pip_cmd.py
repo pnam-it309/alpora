@@ -8,11 +8,12 @@ Supports launching isolated, borderless, floating video windows for:
 """
 import argparse
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import List, Optional
+from pathlib import Path
+
+from ..system.systemd import app_unit_name, build_systemd_run_command
 
 PRESET_URLS = {
     "tiktok": "https://www.tiktok.com",
@@ -39,7 +40,7 @@ def _safe_print(*args, file=None, **kwargs):
             print(msg.encode("ascii", errors="replace").decode("ascii"), file=target, **kwargs)
 
 
-def detect_browser() -> Optional[str]:
+def detect_browser() -> str | None:
     """Finds an installed browser supporting app/kiosk mode."""
     candidates = [
         "chromium",
@@ -62,9 +63,9 @@ def detect_browser() -> Optional[str]:
 
 def launch_video_pip(
     target: str = "tiktok",
-    mode: Optional[str] = None,
-    width: Optional[int] = None,
-    height: Optional[int] = None
+    mode: str | None = None,
+    width: int | None = None,
+    height: int | None = None
 ) -> int:
     """Launches floating PiP browser window tailored for TikTok / Shorts / YouTube."""
     target_key = target.lower().strip()
@@ -94,7 +95,8 @@ def launch_video_pip(
     # Build command based on browser type
     if any(k in browser_name for k in ("chrom", "brave", "edge", "vivaldi")):
         # Chromium-based browsers support --app= and custom window sizing
-        user_data = Path.home() / ".local" / "state" / "alpora" / "pip-profile"
+        state_root = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+        user_data = state_root / "alpora" / "pip-profile"
         user_data.mkdir(parents=True, exist_ok=True)
         cmd = [
             browser,
@@ -116,7 +118,22 @@ def launch_video_pip(
         ]
 
     try:
-        subprocess.Popen(cmd, start_new_session=True)
+        if shutil.which("systemd-run"):
+            unit = app_unit_name(browser_name)
+            run_cmd = build_systemd_run_command(
+                unit,
+                cmd,
+                slice_name="app.slice",
+                part_of_graphical=True,
+                exit_type_cgroup=True,
+                description=f"ALPORA Video PiP ({browser_name})",
+            )
+            res = subprocess.run(run_cmd, capture_output=True, text=True, timeout=8.0, check=False)
+            if res.returncode != 0:
+                _safe_print(f"Lỗi khi khởi chạy Video PiP: {res.stderr.strip() or res.returncode}", file=sys.stderr)
+                return 1
+        else:
+            subprocess.Popen(cmd, start_new_session=True)
         _safe_print(f"Đã mở Video PiP [{target_key}] ({mode}: {win_w}x{win_h}) bằng {browser_name}")
         return 0
     except Exception as e:

@@ -13,8 +13,10 @@ RowLayout {
         title: "Terminal"
         subtitle: "Super+Enter"
         symbol: "terminal"
-        execCommand: "foot || alacritty || kitty"
-        onActivated: root.activated()
+        onActivated: {
+            Session.launch("terminal");
+            root.activated();
+        }
     }
 
     MacroActionTile {
@@ -31,7 +33,9 @@ RowLayout {
         title: "Lock"
         subtitle: "Super+L"
         symbol: "lock"
-        execCommand: "loginctl lock-session"
-        onActivated: root.activated()
+        onActivated: {
+            Session.launch("lock");
+            root.activated();
+        }
     }
 }

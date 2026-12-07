@@ -1,7 +1,8 @@
 """Command handler for local calendar, tasks, notes, and focus timer."""
 import json
-from ..services.organizer import organizer
+
 from ..core.state import ConfigError
+from ..services.organizer import organizer
 
 
 def handle_organizer(paths, args) -> int:

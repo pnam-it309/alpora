@@ -1,10 +1,11 @@
 """Clipboard Domain Service for ALPORA Shell."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from ..contracts.base import BaseDTO
 from ..core.service import BaseService
 from .clipboard import History, directory
@@ -33,10 +34,10 @@ class ClipboardStateDTO(BaseDTO):
 class ClipboardService(BaseService):
     """Domain service managing clipboard history, favorites, and pause state."""
 
-    def __init__(self, storage_dir: Optional[Path] = None):
+    def __init__(self, storage_dir: Path | None = None):
         super().__init__("clipboard")
         self._dir = storage_dir or directory()
-        self._history: Optional[History] = None
+        self._history: History | None = None
 
     def _ensure_history(self) -> History:
         if self._history is None:
@@ -75,11 +76,11 @@ class ClipboardService(BaseService):
             logger.error("Error retrieving clipboard state: %s", exc)
             return ClipboardStateDTO(paused=False, item_count=0, pinned_count=0)
 
-    def get_items(self) -> List[Dict[str, Any]]:
+    def get_items(self) -> list[dict[str, Any]]:
         """Return list of recent clips."""
         try:
             h = self._ensure_history()
-            return h.items()
+            return h.snapshot().get("entries", [])
         except Exception as exc:
             logger.error("Error listing clipboard items: %s", exc)
             return []

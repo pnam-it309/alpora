@@ -1,15 +1,15 @@
 """Local clipboard history. Event-driven wl-paste watchers, owned by the shell."""
-import hashlib
 import ctypes
+import hashlib
 import json
 import os
-from pathlib import Path
 import selectors
 import signal
 import sqlite3
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 MAX_ITEM = 8 * 1024 * 1024
 MAX_BYTES = 64 * 1024 * 1024
@@ -36,6 +36,14 @@ class History:
     @property
     def paused(self):
         return bool(self.db.execute("SELECT value FROM preferences WHERE key='paused'").fetchone()[0])
+
+    def close(self) -> None:
+        if getattr(self, "db", None) is not None:
+            try:
+                self.db.close()
+            except Exception:
+                pass
+            self.db = None
 
     def ingest(self, data, kind, state='data'):
         if state != 'data' or not data or len(data) > MAX_ITEM:
@@ -101,9 +109,12 @@ class History:
                     if not row['pinned'] and self.db.execute('SELECT COUNT(*) FROM clips WHERE pinned=1').fetchone()[0] >= MAX_PINS:
                         raise ValueError('Can pin up to 50 entries')
                     self.db.execute('UPDATE clips SET pinned=1-pinned WHERE id=?', (ident,))
+                elif action == 'unpin':
+                    self.db.execute('UPDATE clips SET pinned=0 WHERE id=?', (ident,))
                 elif action == 'delete': self.db.execute('DELETE FROM clips WHERE id=?', (ident,))
                 elif action == 'clear': self.db.execute('DELETE FROM clips WHERE pinned=0')
                 elif action == 'pause': self.db.execute("UPDATE preferences SET value=1-value WHERE key='paused'")
+                elif action == 'resume': self.db.execute("UPDATE preferences SET value=0 WHERE key='paused'")
                 elif action != 'list': raise ValueError('Unknown action')
 
 

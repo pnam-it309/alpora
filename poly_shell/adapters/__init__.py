@@ -1,10 +1,11 @@
 """System and hardware adapters for ALPORA."""
 import os
+
+from .audio import AudioAdapter
 from .base import SafeRunner
 from .compositor_base import BaseCompositorAdapter
-from .hyprland import HyprlandAdapter
 from .generic_wlroots import GenericWlrootsAdapter
-from .audio import AudioAdapter
+from .hyprland import HyprlandAdapter
 from .network import NetworkAdapter
 
 
@@ -19,11 +20,11 @@ def get_compositor_adapter() -> type[BaseCompositorAdapter]:
 
 
 __all__ = [
-    "SafeRunner",
-    "BaseCompositorAdapter",
-    "HyprlandAdapter",
-    "GenericWlrootsAdapter",
-    "get_compositor_adapter",
     "AudioAdapter",
+    "BaseCompositorAdapter",
+    "GenericWlrootsAdapter",
+    "HyprlandAdapter",
     "NetworkAdapter",
+    "SafeRunner",
+    "get_compositor_adapter",
 ]

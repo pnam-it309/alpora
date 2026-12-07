@@ -1,15 +1,15 @@
 """Base DTO, Event Envelope and Serialization for ALPORA IPC."""
-from dataclasses import asdict, dataclass, field
 import json
 import time
-from typing import Any, Dict, Optional
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
 
 @dataclass
 class BaseDTO:
     """Base class for all Data Transfer Objects with validation and serialization."""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert DTO to native python dict."""
         return asdict(self)
 
@@ -18,7 +18,7 @@ class BaseDTO:
         return json.dumps(self.to_dict(), ensure_ascii=False)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
+    def from_dict(cls, data: dict[str, Any]):
         """Instantiate DTO from dictionary, ignoring extraneous fields for forward compatibility."""
         if not isinstance(data, dict):
             raise ValueError(f"Expected dict for {cls.__name__}, got {type(data).__name__}")
@@ -33,9 +33,9 @@ class ResponseDTO(BaseDTO):
 
     success: bool
     data: Any = field(default_factory=dict)
-    error: Optional[str] = None
+    error: str | None = None
     code: int = 0
-    id: Optional[str] = None
+    id: str | None = None
 
 
 @dataclass
@@ -44,7 +44,7 @@ class ShellEventEnvelope(BaseDTO):
 
     domain: str
     event: str
-    data: Dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
     version: str = "1.0"
     timestamp: float = field(default_factory=time.time)
 

@@ -4,14 +4,11 @@ from __future__ import annotations
 import argparse
 import io
 import json
-import os
-from pathlib import Path
-import shutil
-import sys
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from poly_shell.commands.parser import build_parser
 from poly_shell.commands.widget_cmd import handle_widget
@@ -118,6 +115,42 @@ class WidgetManagerTests(unittest.TestCase):
         with self.assertRaises(WidgetValidationError):
             self.manager.create_widget("invalid name with spaces!")
 
+    def test_create_widget_escapes_qml_display_name(self):
+        created = self.manager.create_widget("safe-card", name='Clock"; Component.onCompleted: Qt.quit(); //')
+        qml = (created / "Main.qml").read_text(encoding="utf-8")
+        # JSON string literal keeps embedded quotes escaped inside Text.text
+        self.assertIn(r'text: "Clock\"; Component.onCompleted: Qt.quit(); //"', qml)
+
+    def test_zip_install_rejects_symlink_and_oversized_archive(self):
+        symlink_zip = self.base / "symlink.zip"
+        with zipfile.ZipFile(symlink_zip, "w") as zf:
+            info = zipfile.ZipInfo("evil-link")
+            info.external_attr = (0o120777 << 16)
+            zf.writestr(info, "/etc/passwd")
+        with self.assertRaises(WidgetValidationError):
+            self.manager.install_widget(symlink_zip)
+
+        bomb_zip = self.base / "bomb.zip"
+        with zipfile.ZipFile(bomb_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("widget.json", json.dumps({"id": "bomb-w", "name": "Bomb", "entry": "Main.qml"}))
+            zf.writestr("Main.qml", b"A" * (11 * 1024 * 1024))
+        with self.assertRaises(WidgetValidationError):
+            self.manager.install_widget(bomb_zip)
+
+    def test_remove_widget_rejects_traversal_and_symlinks(self):
+        victim = self.base / "do_not_delete"
+        victim.mkdir()
+        for bad_id in ("../do_not_delete", "../../etc", "bad/id", "."):
+            with self.subTest(widget_id=bad_id), self.assertRaises(WidgetValidationError):
+                self.manager.remove_widget(bad_id)
+        self.assertTrue(victim.exists())
+
+        link_w = self.user_dir / "linked-widget"
+        link_w.symlink_to(victim)
+        with self.assertRaises(WidgetValidationError):
+            self.manager.remove_widget("linked-widget")
+        self.assertTrue(victim.exists())
+
     def test_scan_widgets_system_and_user_precedence(self):
         # Create system widget
         sys_w = self.system_dir / "system-widget"
@@ -153,7 +186,7 @@ class WidgetManagerTests(unittest.TestCase):
 
         scanned_override = self.manager.scan_widgets()
         self.assertEqual(len(scanned_override), 2)
-        overridden = [w for w in scanned_override if w["id"] == "system-widget"][0]
+        overridden = next(w for w in scanned_override if w["id"] == "system-widget")
         self.assertEqual(overridden["name"], "Overridden System Widget")
         self.assertFalse(overridden["is_system"])
 

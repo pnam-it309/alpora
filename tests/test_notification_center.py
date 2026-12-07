@@ -1,14 +1,13 @@
 """Unit tests for NotificationHistory ring buffer, persistence, and IPC event bus."""
 import json
-import os
-from pathlib import Path
 import socket
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
-from poly_shell.core.notification_history import NotificationHistory, NotificationItem
 from poly_shell.core.ipc_server import IPCServer
+from poly_shell.core.notification_history import NotificationHistory
 
 
 class TestNotificationHistoryBuffer(unittest.TestCase):
@@ -223,12 +222,33 @@ class TestNotificationHistoryIpc(unittest.TestCase):
     def _send_request(self, client: socket.socket, action: str, params: dict, req_id: int = 1) -> dict:
         req = {"id": req_id, "action": action, "params": params}
         client.sendall((json.dumps(req) + "\n").encode("utf-8"))
-        raw = client.recv(4096).decode("utf-8")
-        lines = [line.strip() for line in raw.strip().split("\n") if line.strip()]
-        for line in lines:
-            data = json.loads(line)
-            if data.get("id") == req_id:
-                return data
+        deadline = time.monotonic() + 3.0
+        if not hasattr(self, "_client_buffers"):
+            self._client_buffers = {}
+        buf = self._client_buffers.get(id(client), "")
+        while time.monotonic() < deadline:
+            while "\n" in buf:
+                line, buf = buf.split("\n", 1)
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    data = json.loads(line)
+                    if data.get("id") == req_id:
+                        self._client_buffers[id(client)] = buf
+                        return data
+                except (json.JSONDecodeError, ValueError):
+                    continue
+            try:
+                chunk = client.recv(4096).decode("utf-8")
+                if not chunk:
+                    break
+                buf += chunk
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+        self._client_buffers[id(client)] = buf
         return {}
 
     def test_ipc_add_and_list_roundtrip(self):
@@ -294,10 +314,31 @@ class TestNotificationHistoryIpc(unittest.TestCase):
             self.history.add({"id": "push_1", "app_name": "Alert", "summary": "Realtime Push"})
 
             # Client should receive broadcast event envelope
-            raw = client.recv(4096).decode("utf-8")
-            event_line = raw.strip().split("\n")[0]
-            event_obj = json.loads(event_line)
+            deadline = time.monotonic() + 3.0
+            buf = ""
+            event_obj = None
+            while time.monotonic() < deadline:
+                while "\n" in buf:
+                    line, buf = buf.split("\n", 1)
+                    if line.strip():
+                        try:
+                            obj = json.loads(line.strip())
+                            if obj.get("domain") == "notifications":
+                                event_obj = obj
+                                break
+                        except (json.JSONDecodeError, ValueError):
+                            pass
+                if event_obj:
+                    break
+                try:
+                    chunk = client.recv(4096).decode("utf-8")
+                    if not chunk:
+                        break
+                    buf += chunk
+                except TimeoutError:
+                    continue
 
+            self.assertIsNotNone(event_obj)
             self.assertEqual(event_obj.get("domain"), "notifications")
             self.assertEqual(event_obj.get("event"), "notifications.updated")
             self.assertEqual(event_obj.get("data", {}).get("action"), "add")

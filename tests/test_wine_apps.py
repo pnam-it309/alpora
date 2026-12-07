@@ -1,20 +1,21 @@
 import argparse
 import os
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, MagicMock
+from pathlib import Path
+from unittest.mock import patch
 
 from poly_shell.wine_apps import (
     KNOWN_PRESETS,
-    get_wine_prefix,
-    generate_vietnamese_font_reg,
     create_desktop_entry,
+    download_file,
     find_installed_exe,
-    is_wine_available,
-    register_exe_mime_handler,
+    generate_vietnamese_font_reg,
+    get_wine_prefix,
 )
+
 from poly_shell.commands.exe_cmd import handle_exe
+from poly_shell.core.state import ConfigError
 
 
 class TestWineApps(unittest.TestCase):
@@ -99,6 +100,63 @@ class TestWineApps(unittest.TestCase):
         )
         res = handle_exe(args)
         self.assertEqual(res, 1)
+
+    def test_download_file_requires_https_and_enforces_size_cap(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dest = Path(tmpdir) / "app.exe"
+            for bad_url in ("http://example.com/a.exe", "file:///etc/passwd", "https://example.com/a\n.exe"):
+                with self.assertRaises(ConfigError):
+                    download_file(bad_url, dest)
+
+            class _FakeStream:
+                def __init__(self):
+                    self.headers = {"Content-Length": "2048"}
+                    self._calls = 0
+
+                def geturl(self):
+                    return "https://example.com/a.exe"
+
+                def read(self, _n):
+                    self._calls += 1
+                    return b"x" * 1024 if self._calls <= 2 else b""
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+            with patch("urllib.request.urlopen", return_value=_FakeStream()):
+                with self.assertRaises(ConfigError):
+                    download_file("https://example.com/a.exe", dest, max_bytes=512)
+            self.assertFalse(dest.exists())
+
+            import urllib.request
+
+            from poly_shell.system.wine_apps import _HttpsOnlyRedirectHandler
+
+            handler = _HttpsOnlyRedirectHandler()
+            req = urllib.request.Request("https://example.com/a.exe")
+            with self.assertRaises(ConfigError):
+                handler.redirect_request(req, None, 302, "Found", {}, "http://127.0.0.1/evil.exe")
+
+    def test_create_desktop_entry_rejects_newline_and_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch.dict(os.environ, {"XDG_DATA_HOME": tmpdir}):
+                with self.assertRaises(ConfigError):
+                    create_desktop_entry(name="App\nExec=evil", exec_cmd="wine a.exe")
+                with self.assertRaises(ConfigError):
+                    create_desktop_entry(name="App", exec_cmd="wine a.exe\rEvil=1")
+                with self.assertRaises(ConfigError):
+                    create_desktop_entry(name="App", exec_cmd="wine a.exe", filename="../../evil.desktop")
+                with self.assertRaises(ConfigError):
+                    create_desktop_entry(name="App", exec_cmd="wine a.exe", filename="sub/evil.desktop")
+                desktop = create_desktop_entry(name="My/Unsafe Name", exec_cmd="wine a.exe")
+                self.assertEqual(desktop.parent, Path(tmpdir) / "applications")
+                self.assertTrue(desktop.is_file())
+                long_desktop = create_desktop_entry(name="A" * 300, exec_cmd="wine a.exe")
+                self.assertLessEqual(len(long_desktop.name), 128)
+                self.assertTrue(long_desktop.is_file())
 
 
 if __name__ == "__main__":

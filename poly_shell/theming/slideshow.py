@@ -1,6 +1,6 @@
 """Wallpaper slideshow: config, ordering and advancing to the next folder image."""
-from pathlib import Path
 import random
+from pathlib import Path
 
 from ..core.state import ConfigError, atomic_json, read_object, state_lock
 from .local_images import IMAGE_EXTENSIONS, discover_image_folders

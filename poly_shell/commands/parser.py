@@ -129,6 +129,7 @@ def build_parser(version: str) -> argparse.ArgumentParser:
             "timer-duration",
             "import",
             "export",
+            "sync",
         ),
     )
     organizer_parser.add_argument("payload", nargs="?", default="{}")

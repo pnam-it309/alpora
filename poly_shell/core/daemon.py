@@ -2,28 +2,27 @@
 from __future__ import annotations
 
 import logging
-import os
-from pathlib import Path
 import threading
 import time
-from typing import Optional
+from pathlib import Path
+from typing import Any
 
-from .ipc_server import IPCServer
-from .service import ServiceRegistry
 from ..adapters.hyprland import HyprlandAdapter
 from ..contracts.base import ShellEventEnvelope
 from ..services.audio_service import AudioService
-from ..services.network_service import NetworkService
-from ..services.power_service import PowerService
-from ..services.metrics_service import MetricsService
 from ..services.clipboard_service import ClipboardService
-from ..services.game_mode import GameModeService
-from ..services.phone_service import PhoneService
-from ..services.security_service import SecurityService
-from ..services.storage_service import StorageService
 from ..services.dev_toolbox import DevToolboxService
-from ..services.snapshot_service import SnapshotService
+from ..services.game_mode import GameModeService
+from ..services.metrics_service import MetricsService
+from ..services.network_service import NetworkService
+from ..services.phone_service import PhoneService
+from ..services.power_service import PowerService
 from ..services.privacy_service import PrivacyService
+from ..services.security_service import SecurityService
+from ..services.snapshot_service import SnapshotService
+from ..services.storage_service import StorageService
+from .ipc_server import IPCServer
+from .service import ServiceRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +30,13 @@ logger = logging.getLogger(__name__)
 class PolyShellDaemon:
     """Core long-running supervisor for desktop shell services and event distribution."""
 
-    def __init__(self, socket_path: Optional[Path] = None):
+    def __init__(self, socket_path: Path | None = None, registry: ServiceRegistry | None = None):
         self.socket_path = socket_path
         self.ipc_server = IPCServer(socket_path=socket_path)
-        self.registry = ServiceRegistry.get_instance()
+        self.registry = registry if registry is not None else ServiceRegistry()
         self._running = False
-        self._event_thread: Optional[threading.Thread] = None
+        self._stop_event = threading.Event()
+        self._event_thread: threading.Thread | None = None
 
         # Setup standard domain services
         self.audio_service = AudioService()
@@ -90,7 +90,7 @@ class PolyShellDaemon:
         self.ipc_server.register_handler("network.state", lambda _p: self.network_service.get_state().to_dict())
         self.ipc_server.register_handler(
             "network.set_wifi",
-            lambda p: self.network_service.set_wifi_enabled(bool(p.get("enabled", True))),
+            lambda p: self.network_service.set_wifi(bool(p.get("enabled", True))),
         )
 
         # Power endpoints
@@ -110,7 +110,8 @@ class PolyShellDaemon:
 
         # Process / Running Apps endpoints (zero python interpreter spawn)
         try:
-            from ..system.running_apps import snapshot as proc_snapshot, terminate as proc_terminate
+            from ..system.running_apps import snapshot as proc_snapshot
+            from ..system.running_apps import terminate as proc_terminate
             self.ipc_server.register_handler("apps.snapshot", lambda p: proc_snapshot(p.get("windows", [])))
             self.ipc_server.register_handler(
                 "apps.signal",
@@ -178,7 +179,10 @@ class PolyShellDaemon:
 
         # Window & Cascade endpoints
         try:
-            from ..services.window_service import cascade_floating_windows, toggle_floating_smart
+            from ..services.window_service import (
+                cascade_floating_windows,
+                toggle_floating_smart,
+            )
             self.ipc_server.register_handler("window.cascade", lambda _p: {"cascaded": cascade_floating_windows()})
             self.ipc_server.register_handler("window.float_toggle", lambda _p: {"toggled": toggle_floating_smart()})
         except ImportError:
@@ -186,10 +190,11 @@ class PolyShellDaemon:
 
         # Desktop Quick Settings controls & status (zero-fork adapter)
         try:
-            from ..system.desktop import control as desktop_control, status as desktop_status
+            from ..system.desktop import control as desktop_control
+            from ..system.desktop import status as desktop_status
             from .state import Paths
 
-            def _handle_desktop_control(p: Dict[str, Any]) -> Any:
+            def _handle_desktop_control(p: dict[str, Any]) -> Any:
                 action = str(p.get("action", "status"))
                 res = desktop_control(Paths.current(), action, p.get("value"))
                 if action != "status":
@@ -220,9 +225,9 @@ class PolyShellDaemon:
             from ..services.organizer import organizer
             from .state import Paths
 
-            def _handle_organizer_request(p: Dict[str, Any]) -> Any:
+            def _handle_organizer_request(p: dict[str, Any]) -> Any:
                 action = str(p.get("action", "get"))
-                res = organizer(Paths.current(), action, p.get("payload"))
+                res = organizer(Paths.current(), action, p.get("payload"), ipc=True)
                 if action != "get":
                     self.ipc_server.broadcast(ShellEventEnvelope(domain="organizer", event="organizer.updated", data=res if isinstance(res, dict) else {}))
                 return res
@@ -236,7 +241,7 @@ class PolyShellDaemon:
             from ..theming.timeline import timeline_control
             from .state import Paths
 
-            def _handle_timeline_set(p: Dict[str, Any]) -> Any:
+            def _handle_timeline_set(p: dict[str, Any]) -> Any:
                 res = timeline_control(Paths.current(), "set", p.get("payload", {}))
                 self.ipc_server.broadcast(ShellEventEnvelope(domain="timeline", event="timeline.updated", data=res if isinstance(res, dict) else {}))
                 return res
@@ -254,10 +259,10 @@ class PolyShellDaemon:
             from ..services.arcade_service import get_arcade_data, record_score
             from .state import Paths
 
-            def _handle_arcade_record(p: Dict[str, Any]) -> Dict[str, Any]:
+            def _handle_arcade_record(p: dict[str, Any]) -> dict[str, Any]:
                 game = str(p.get("game", ""))
                 is_new, high_score = record_score(Paths.current(), game, int(p.get("score", 0)))
-                res: Dict[str, Any] = {
+                res: dict[str, Any] = {
                     "game": game,
                     "is_new_high_score": is_new,
                     "high_score": high_score,
@@ -292,6 +297,7 @@ class PolyShellDaemon:
             self.ipc_server.register_handler("bluetooth.devices", lambda _p: BluetoothService.list_devices())
             self.ipc_server.register_handler("bluetooth.scan", lambda p: BluetoothService.scan(bool(p.get("enable", True))))
             self.ipc_server.register_handler("bluetooth.pair", lambda p: BluetoothService.pair(str(p.get("mac", "")), p.get("pin")))
+            self.ipc_server.register_handler("bluetooth.trust", lambda p: BluetoothService.trust(str(p.get("mac", ""))))
             self.ipc_server.register_handler("bluetooth.connect", lambda p: BluetoothService.connect(str(p.get("mac", ""))))
             self.ipc_server.register_handler("bluetooth.disconnect", lambda p: BluetoothService.disconnect(str(p.get("mac", ""))))
         except Exception as exc:
@@ -302,6 +308,7 @@ class PolyShellDaemon:
         if self._running:
             return
         self._running = True
+        self._stop_event.clear()
 
         for service in self.registry.all().values():
             service.start()
@@ -321,14 +328,14 @@ class PolyShellDaemon:
         if not self._running:
             return
         self._running = False
+        self._stop_event.set()
 
         if self._event_thread and self._event_thread.is_alive():
             self._event_thread.join(timeout=2.0)
 
         self.ipc_server.stop()
 
-        for service in self.registry.all().values():
-            service.stop()
+        self.registry.shutdown_all()
 
         logger.info("PolyShellDaemon stopped")
 
@@ -337,7 +344,7 @@ class PolyShellDaemon:
         backoff = 0.5
         while self._running:
             if not HyprlandAdapter.is_available():
-                time.sleep(1.0)
+                self._stop_event.wait(1.0)
                 continue
 
             try:
@@ -357,6 +364,6 @@ class PolyShellDaemon:
             if not self._running:
                 break
 
-            time.sleep(backoff)
+            self._stop_event.wait(backoff)
             backoff = min(backoff * 1.5, 5.0)  # Exponential backoff up to 5s
 

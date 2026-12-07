@@ -1,5 +1,4 @@
 """Tests for multi-monitor layouts, fractional scaling, and hotplug edge cases."""
-import math
 import unittest
 
 
@@ -87,9 +86,13 @@ class MultiMonitorTests(unittest.TestCase):
         self.assertGreater(b["height"], 0)
 
     def test_monitor_spec_validation_and_persistence(self):
-        from unittest.mock import patch, MagicMock
-        from poly_shell.services.monitor_service import MonitorService, validate_monitor_spec
+        from unittest.mock import MagicMock, patch
+
         from poly_shell.core.state import ConfigError
+        from poly_shell.services.monitor_service import (
+            MonitorService,
+            validate_monitor_spec,
+        )
 
         # Valid spec
         valid = validate_monitor_spec({
@@ -134,8 +137,9 @@ class MultiMonitorTests(unittest.TestCase):
                 self.assertIn("eDP-1,1920x1080@60.0,0x0,1.0", mock_run.call_args[0][0][3])
 
         # Test CLI handle_monitor
-        from poly_shell.commands.monitor_cmd import handle_monitor
         import argparse
+
+        from poly_shell.commands.monitor_cmd import handle_monitor
         args_list = argparse.Namespace(action="list")
         self.assertEqual(handle_monitor(self.paths if hasattr(self, "paths") else None, args_list), 0)
 

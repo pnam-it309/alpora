@@ -1,19 +1,74 @@
 """User-local installation and a reversible handover from the existing Waybar."""
 import datetime
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
-from ..core.state import ConfigError, ROOT, atomic_json, read_object
+from ..core.state import ROOT, ConfigError, atomic_json, read_object
 
 BEGIN = "# BEGIN poly-shell managed panel"
 END = "# END poly-shell managed panel"
 
 
-def unit_text(launcher):
-    escaped = str(launcher).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
+def _escape_unit_launcher(launcher: Path | str) -> str:
+    return str(launcher).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
+
+
+def unit_text(launcher: Path | str) -> str:
+    escaped = _escape_unit_launcher(launcher)
     return f'''[Unit]
+Description=Poly Shell desktop panel
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Slice=session.slice
+OOMPolicy=continue
+ExecStart="{escaped}" run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=poly-shell
+
+[Install]
+WantedBy=graphical-session.target
+'''
+
+
+def previous_unit_texts(launcher: Path | str) -> tuple[str, ...]:
+    """Exact poly-shell.service texts from prior releases accepted for clean upgrades."""
+    escaped = _escape_unit_launcher(launcher)
+    return (
+        f'''[Unit]
+Description=Poly Shell desktop panel
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Slice=session.slice
+ExecStart="{escaped}" run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=poly-shell
+
+[Install]
+WantedBy=graphical-session.target
+''',
+        f'''[Unit]
 Description=Poly Shell desktop panel
 PartOf=graphical-session.target
 After=graphical-session.target
@@ -33,12 +88,60 @@ SyslogIdentifier=poly-shell
 
 [Install]
 WantedBy=graphical-session.target
+''',
+        f'''[Unit]
+Description=Poly Shell desktop panel
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart="{escaped}" run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=poly-shell
+''',
+    )
+
+
+def alpora_shell_unit_text(launcher: Path | str) -> str:
+    escaped = _escape_unit_launcher(launcher)
+    return f'''[Unit]
+Description=ALPORA QuickShell Desktop UI
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Slice=session.slice
+OOMPolicy=continue
+ExecStart="{escaped}" run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=alpora-shell
+
+[Install]
+WantedBy=graphical-session.target
 '''
 
 
-def alpora_shell_unit_text(launcher):
-    escaped = str(launcher).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
-    return f'''[Unit]
+def previous_alpora_shell_unit_texts(launcher: Path | str) -> tuple[str, ...]:
+    """Exact alpora-shell.service texts from prior releases accepted for clean upgrades."""
+    escaped = _escape_unit_launcher(launcher)
+    return (
+        f'''[Unit]
 Description=ALPORA QuickShell Desktop UI
 PartOf=graphical-session.target
 After=graphical-session.target
@@ -58,12 +161,41 @@ SyslogIdentifier=alpora-shell
 
 [Install]
 WantedBy=graphical-session.target
+''',
+    )
+
+
+def watchdog_unit_text(launcher: Path | str) -> str:
+    escaped = _escape_unit_launcher(launcher)
+    return f'''[Unit]
+Description=ALPORA Desktop Shell Watchdog & Health Supervisor
+PartOf=graphical-session.target
+After=alpora-shell.service
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Slice=session.slice
+ExecStart="{escaped}" watchdog run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=alpora-watchdog
+
+[Install]
+WantedBy=graphical-session.target
 '''
 
 
-def watchdog_unit_text(launcher):
-    escaped = str(launcher).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
-    return f'''[Unit]
+def previous_watchdog_unit_texts(launcher: Path | str) -> tuple[str, ...]:
+    """Exact alpora-watchdog.service texts from prior releases accepted for clean upgrades."""
+    escaped = _escape_unit_launcher(launcher)
+    return (
+        f'''[Unit]
 Description=ALPORA Desktop Shell Watchdog & Health Supervisor
 PartOf=graphical-session.target
 After=alpora-shell.service
@@ -83,7 +215,8 @@ SyslogIdentifier=alpora-watchdog
 
 [Install]
 WantedBy=graphical-session.target
-'''
+''',
+    )
 
 
 def session_target_text():
@@ -98,6 +231,26 @@ WantedBy=graphical-session.target
 '''
 
 
+def _validate_managed_unit(
+    path: Path,
+    accepted_texts: tuple[str, ...],
+    kind: str = "service",
+    error_message: str | None = None,
+) -> None:
+    """Reject unmanaged symlinks, non-regular files, and hand-edited files before writing."""
+    msg = error_message or f"Existing {kind} differs; inspect {path} before replacing it"
+    if not path.exists() and not path.is_symlink():
+        return
+    if path.is_symlink() or not path.is_file():
+        raise ConfigError(msg)
+    try:
+        existing = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ConfigError(msg) from exc
+    if existing not in accepted_texts:
+        raise ConfigError(msg)
+
+
 def install(paths):
     # Existing files with these names are never overwritten by the installer.
     links = {
@@ -108,25 +261,24 @@ def install(paths):
     for target, source in links.items():
         if (target.exists() or target.is_symlink()) and target.resolve() != source.resolve():
             raise ConfigError(f"Refusing to overwrite existing {target}")
+    launcher = Path.home() / ".local/bin/poly-shell"
     unit = paths.config.parent / "systemd/user/poly-shell.service"
-    text = unit_text(Path.home() / ".local/bin/poly-shell")
-    if unit.exists() and unit.read_text(encoding="utf-8") != text:
-        raise ConfigError(f"Existing service differs; inspect {unit} before replacing it")
+    text = unit_text(launcher)
+    # Accept exact unit texts generated by prior releases so upgrades stay automatic
+    # while hand-edited units and unmanaged symlinks remain protected.
+    _validate_managed_unit(unit, (text, *previous_unit_texts(launcher)))
 
     alpora_unit = paths.config.parent / "systemd/user/alpora-shell.service"
-    alpora_text = alpora_shell_unit_text(Path.home() / ".local/bin/poly-shell")
-    if alpora_unit.exists() and alpora_unit.read_text(encoding="utf-8") != alpora_text:
-        raise ConfigError(f"Existing service differs; inspect {alpora_unit} before replacing it")
+    alpora_text = alpora_shell_unit_text(launcher)
+    _validate_managed_unit(alpora_unit, (alpora_text, *previous_alpora_shell_unit_texts(launcher)))
 
     watchdog_unit = paths.config.parent / "systemd/user/alpora-watchdog.service"
-    watchdog_text = watchdog_unit_text(Path.home() / ".local/bin/poly-shell")
-    if watchdog_unit.exists() and watchdog_unit.read_text(encoding="utf-8") != watchdog_text:
-        raise ConfigError(f"Existing service differs; inspect {watchdog_unit} before replacing it")
+    watchdog_text = watchdog_unit_text(launcher)
+    _validate_managed_unit(watchdog_unit, (watchdog_text, *previous_watchdog_unit_texts(launcher)))
 
     target_unit = paths.config.parent / "systemd/user/alpora-session.target"
     target_text = session_target_text()
-    if target_unit.exists() and target_unit.read_text(encoding="utf-8") != target_text:
-        raise ConfigError(f"Existing target differs; inspect {target_unit} before replacing it")
+    _validate_managed_unit(target_unit, (target_text,), kind="target")
 
     # Validate every owned target before creating even the first command link.
     settings_desktop_plan()
@@ -160,8 +312,12 @@ def settings_desktop_plan():
             "Keywords[ru]=Poly;Alpine;appearance;blur;theme;настройки;оформление;\n"
             "Keywords[vi]=Poly;Alpine;giao diện;mờ;chủ đề;cài đặt;\n"
             "StartupWMClass=poly-shell-settings\nStartupNotify=false\n")
-    if target.exists() and target.read_text(encoding="utf-8") != text:
-        raise ConfigError(f"Existing settings launcher differs; preserved: {target}")
+    _validate_managed_unit(
+        target,
+        (text,),
+        kind="desktop entry",
+        error_message=f"Existing settings launcher differs; preserved: {target}",
+    )
     return target, text
 
 

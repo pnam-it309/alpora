@@ -42,6 +42,10 @@ Scope {
         });
     }
     function refreshClients(): void {
+        if (!WindowTracker.isHyprland) {
+            root.clients = [];
+            return;
+        }
         try {
             if (Hyprland.toplevels && Hyprland.toplevels.values.length > 0) {
                 root.clients = Hyprland.toplevels.values.map(t => t.lastIpcObject).filter(c => !!c && !!c.at && !!c.size);
@@ -56,6 +60,7 @@ Scope {
     // Query only after compositor events, never on an animation-frame timer.
     Connections {
         target: Hyprland
+        enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
             if (/^(openwindow|closewindow|movewindow|activewindow|workspace|focusedmon|fullscreen|changefloatingmode|pin|configreloaded)/.test(event.name)) visibilityRefresh.restart();
         }

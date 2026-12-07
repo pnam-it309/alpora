@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import logging
 import os
-from pathlib import Path
 import shutil
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any
 
 from ..adapters.base import SafeRunner
 from ..adapters.hyprland import HyprlandAdapter
@@ -72,9 +72,9 @@ class MemoryService(BaseService):
             workspaces=workspaces,
         )
 
-    def _read_meminfo(self) -> Dict[str, int]:
+    def _read_meminfo(self) -> dict[str, int]:
         """Read and parse /proc/meminfo."""
-        values: Dict[str, int] = {}
+        values: dict[str, int] = {}
         path = Path("/proc/meminfo")
         if not path.exists():
             return values
@@ -89,7 +89,7 @@ class MemoryService(BaseService):
             pass
         return values
 
-    def _read_psi(self) -> Dict[str, float]:
+    def _read_psi(self) -> dict[str, float]:
         """Read Pressure Stall Information from /proc/pressure/memory."""
         result = {"some_avg10": 0.0, "full_avg10": 0.0}
         path = Path("/proc/pressure/memory")
@@ -112,7 +112,7 @@ class MemoryService(BaseService):
             pass
         return result
 
-    def _read_zram_stats(self) -> Dict[str, Any]:
+    def _read_zram_stats(self) -> dict[str, Any]:
         """Read zRAM device stats from sysfs."""
         result = {"has_zram": False, "orig_mb": 0.0, "compr_mb": 0.0, "ratio": 1.0}
         zram_dir = Path("/sys/block/zram0")
@@ -131,9 +131,9 @@ class MemoryService(BaseService):
             pass
         return result
 
-    def _get_workspace_memory(self) -> List[WorkspaceMemoryDTO]:
+    def _get_workspace_memory(self) -> list[WorkspaceMemoryDTO]:
         """Map process memory (RSS) to active Hyprland workspaces."""
-        workspaces_dict: Dict[int, Dict[str, Any]] = {}
+        workspaces_dict: dict[int, dict[str, Any]] = {}
         raw_clients = HyprlandAdapter.hyprctl(["clients", "-j"], timeout=3.0)
         if not raw_clients:
             return []
@@ -164,7 +164,7 @@ class MemoryService(BaseService):
                     workspace_id=ws_id,
                     total_rss_mb=round(info["rss_kb"] / 1024.0, 1),
                     app_count=len(info["apps"]),
-                    apps=sorted(list(info["apps"])),
+                    apps=sorted(info["apps"]),
                 )
             )
         return result
@@ -184,7 +184,7 @@ class MemoryService(BaseService):
             pass
         return 0
 
-    def drop_caches(self) -> Dict[str, Any]:
+    def drop_caches(self) -> dict[str, Any]:
         """Perform system pagecache and dentry cleanup and memory compaction."""
         mem_before = self._read_meminfo().get("MemAvailable", 0)
 
@@ -202,7 +202,7 @@ class MemoryService(BaseService):
             pass
 
         if not dropped and shutil.which("sudo"):
-            res = SafeRunner.run(["sudo", "-n", "sh", "-c", "echo 3 > /proc/sys/vm/drop_caches"], timeout=5.0)
+            res = SafeRunner.run(["sudo", "-n", "tee", "/proc/sys/vm/drop_caches"], timeout=5.0, input_text="3\n")
             dropped = (res.returncode == 0)
 
         # 3. Compact memory blocks (defragment free RAM)
@@ -216,7 +216,7 @@ class MemoryService(BaseService):
             pass
 
         if not compacted and shutil.which("sudo"):
-            res = SafeRunner.run(["sudo", "-n", "sh", "-c", "echo 1 > /proc/sys/vm/compact_memory"], timeout=5.0)
+            res = SafeRunner.run(["sudo", "-n", "tee", "/proc/sys/vm/compact_memory"], timeout=5.0, input_text="1\n")
             compacted = (res.returncode == 0)
 
         mem_after = self._read_meminfo().get("MemAvailable", 0)
@@ -263,7 +263,7 @@ class MemoryService(BaseService):
             "vm.dirty_background_ratio = 5\n"
         )
 
-    def eco_optimize_workspaces(self, active_workspace_id: Optional[int] = None) -> Dict[str, Any]:
+    def eco_optimize_workspaces(self, active_workspace_id: int | None = None) -> dict[str, Any]:
         """Throttle inactive workspace applications to prevent background memory and CPU pressure."""
         if active_workspace_id is None:
             active_workspace_id = self._get_active_workspace_id()
@@ -272,8 +272,8 @@ class MemoryService(BaseService):
         if not raw_clients:
             return {"success": False, "error": "Hyprland is not responding"}
 
-        throttled: List[str] = []
-        prioritized: List[str] = []
+        throttled: list[str] = []
+        prioritized: list[str] = []
 
         try:
             clients = json.loads(raw_clients)

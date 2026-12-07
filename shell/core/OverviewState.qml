@@ -112,7 +112,7 @@ Singleton {
         animateTo(target, Math.max(70, Math.min(240, Math.abs(target - progress) * Motion.openMs)));
     }
     function refresh(): void {
-        if (!opened) return;
+        if (!opened || !WindowTracker.isHyprland) return;
         if (reader.running || dragging) { refreshPending = true; return; }
         refreshPending = false;
         Hyprland.refreshMonitors();
@@ -166,6 +166,7 @@ Singleton {
     Timer { id: refreshDelay; interval: 100; onTriggered: root.refresh() }
     Connections {
         target: Hyprland
+        enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
             if (event.name === "custom" && event.data.startsWith("poly-overview-swipe,")) root.swipe(event.data);
             if (root.gestureActive && event.name === "configreloaded") root.close();

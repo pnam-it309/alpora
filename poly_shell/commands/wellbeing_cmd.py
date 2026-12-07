@@ -1,5 +1,6 @@
 """Command handler for Digital Wellbeing queries."""
 import json
+
 from ..services.wellbeing import WellbeingTracker
 
 

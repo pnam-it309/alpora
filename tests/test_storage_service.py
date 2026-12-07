@@ -1,13 +1,12 @@
 """Unit tests for ALPORA Storage Guard and Anti-Bloat Service."""
 import argparse
-import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from poly_shell.commands.storage_cmd import _safe_print, handle_storage
 from poly_shell.services.storage_service import StorageService, _format_bytes
-from poly_shell.commands.storage_cmd import handle_storage, _safe_print
 
 
 class StorageServiceTests(unittest.TestCase):
@@ -58,6 +57,47 @@ class StorageServiceTests(unittest.TestCase):
                 # The file must still be accessible through the original path via symlink
                 self.assertTrue(test_file.exists())
                 self.assertEqual(test_file.read_text(encoding="utf-8"), "dummy game data")
+
+    def test_move_directory_library_rejects_unsafe_paths(self):
+        """Moving $HOME, /, system paths, symlinks, files, or into self/descendant must fail."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dst_parent = root / "dest"
+            dst_parent.mkdir()
+            src_dir = root / "lib"
+            src_dir.mkdir()
+            sub_dir = src_dir / "child"
+            sub_dir.mkdir()
+
+            # Empty / null-byte paths
+            self.assertFalse(self.service.move_directory_library("", str(dst_parent))["success"])
+            self.assertFalse(self.service.move_directory_library(str(src_dir), "")["success"])
+            self.assertFalse(self.service.move_directory_library(str(src_dir) + "\x00", str(dst_parent))["success"])
+
+            # Protected $HOME, /, and system paths as source
+            for protected in (str(Path.home()), "/", "/etc", "/etc/ssl", "/usr", "/bin", "/var", "/boot", "/dev", "/proc", "/sys", "/run"):
+                res = self.service.move_directory_library(protected, str(dst_parent))
+                self.assertFalse(res["success"], f"Expected rejection for {protected}")
+
+            # Protected system paths as destination parent
+            for protected_dst in ("/", "/etc", "/usr", "/bin", "/proc", "/sys"):
+                if Path(protected_dst).exists():
+                    res = self.service.move_directory_library(str(src_dir), protected_dst)
+                    self.assertFalse(res["success"], f"Expected destination rejection for {protected_dst}")
+
+            # Moving into self or descendant
+            self.assertFalse(self.service.move_directory_library(str(src_dir), str(src_dir))["success"])
+            self.assertFalse(self.service.move_directory_library(str(src_dir), str(sub_dir))["success"])
+
+            # Moving a symlink must be rejected
+            sym = root / "sym_lib"
+            sym.symlink_to(src_dir)
+            self.assertFalse(self.service.move_directory_library(str(sym), str(dst_parent))["success"])
+
+            # Moving a regular file must be rejected
+            reg = root / "file.txt"
+            reg.write_text("x", encoding="utf-8")
+            self.assertFalse(self.service.move_directory_library(str(reg), str(dst_parent))["success"])
 
 
 class StorageCommandTests(unittest.TestCase):

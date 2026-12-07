@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Optional
 
-from ..services.security_service import SecurityService
+from ..services.security_service import SecurityService, resolve_ipc_socket_path
 
 
 def _safe_print(text: str) -> None:
@@ -24,7 +23,7 @@ def _safe_print(text: str) -> None:
 
 def handle_security(args: argparse.Namespace) -> int:
     """Entry point for `poly-shell security` CLI subcommands."""
-    service = SecurityService()
+    service = SecurityService(socket_path=resolve_ipc_socket_path())
     action = getattr(args, "security_action", "status")
 
     if action in ("status", "audit"):

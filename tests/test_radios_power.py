@@ -1,11 +1,17 @@
+import tempfile
+import unittest
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
-import tempfile
-import unittest
 from unittest.mock import Mock, patch
 
-from poly_shell.radios_power import power_status, radio_status, radios, restore, set_airplane, set_profile
+from poly_shell.radios_power import (
+    power_status,
+    radio_status,
+    restore,
+    set_airplane,
+    set_profile,
+)
 from poly_shell.state import ConfigError, Paths
 
 

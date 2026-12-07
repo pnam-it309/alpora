@@ -5,10 +5,10 @@ Provides discovery and unprivileged mounting/unmounting of Windows partitions
 """
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 from ..core.state import ConfigError
 
@@ -39,7 +39,7 @@ def normalize_windows_path(path: str) -> str:
     return cleaned.replace("\\", "/")
 
 
-def detect_windows_drives(mock_json: str = None) -> list:
+def detect_windows_drives(mock_json: str | None = None) -> list:
     """Detect all attached Windows-compatible storage partitions (NTFS, FAT, exFAT)."""
     if mock_json is not None:
         raw = mock_json

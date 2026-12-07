@@ -1,13 +1,14 @@
 """Shortcut conflicts, preservation, persistence and runtime rollback."""
-from copy import deepcopy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
-from poly_shell import shortcuts as s
 from poly_shell.state import ConfigError, Paths, atomic_json
+
+from poly_shell import shortcuts as s
 
 SOURCE = '''-- Existing personal configuration
 local root = os.getenv("HOME") .. "/.config/hypr/"
@@ -31,7 +32,7 @@ class ShortcutTests(unittest.TestCase):
         self.config.parent.mkdir(parents=True)
         self.config.write_text(SOURCE)
         self.base = s.effective(self.paths)
-        self.actual = [dict(modmask=s.signature(r['key'])[0],key=r['key'].split(' + ')[-1],keycode=0,description='',submap='') for r in self.base]
+        self.actual = [{'modmask': s.signature(r['key'])[0],'key': r['key'].split(' + ')[-1],'keycode': 0,'description': '','submap': ''} for r in self.base]
         self.reloads = 0
         self.fail = False
         self.missing = False
@@ -53,12 +54,12 @@ class ShortcutTests(unittest.TestCase):
                 if r['source']:self.actual=[b for b in self.actual if s.bind_signature(b)!=s.signature(r['source'])]
             for r in changes:
                 if r['enabled'] and not self.missing:
-                    mask,k=s.signature(r['key']);self.actual.append(dict(modmask=mask,key=k,keycode=0,description='Poly: '+r['title'],submap=''))
+                    mask,k=s.signature(r['key']);self.actual.append({'modmask': mask,'key': k,'keycode': 0,'description': 'Poly: '+r['title'],'submap': ''})
             return 'ok'
         raise AssertionError(args)
 
     def custom(self,key='SUPER + F8'):
-        return dict(id='custom-test',source='',key=key,title='Тест',action='command',argument='foot',enabled=True,locked=False,repeat=False)
+        return {'id': 'custom-test','source': '','key': key,'title': 'Тест','action': 'command','argument': 'foot','enabled': True,'locked': False,'repeat': False}
 
     def test_import_preserves_literal_commands_flags_and_leaves_mouse_external(self):
         self.assertEqual(len(self.base),5)
@@ -100,7 +101,7 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(self.config.read_text(),SOURCE)
 
     def test_external_and_submap_bindings_cannot_be_overwritten(self):
-        for binding in [dict(modmask=64,key='F8',submap=''),dict(modmask=64,key='F8',submap='resize')]:
+        for binding in [{'modmask': 64,'key': 'F8','submap': ''},{'modmask': 64,'key': 'F8','submap': 'resize'}]:
             self.actual.append(binding)
             with self.assertRaisesRegex(ConfigError,'Конфликт'):s.apply(self.paths,self.base+[self.custom()],self.base)
             self.actual.pop()
@@ -149,8 +150,8 @@ class ShortcutTests(unittest.TestCase):
         with self.assertRaises(ConfigError):s.validate(self.base+[item],self.base)
 
     def test_invalid_action_workspace_flags_source_and_payload_are_rejected(self):
-        for changes in (dict(action='arbitrary-lua'),dict(action='workspace',argument='0'),dict(action='workspace',argument='1); bad'),
-                        dict(action='global',argument='unknown'),dict(repeat=1),dict(source='SUPER + E')):
+        for changes in ({'action': 'arbitrary-lua'},{'action': 'workspace','argument': '0'},{'action': 'workspace','argument': '1); bad'},
+                        {'action': 'global','argument': 'unknown'},{'repeat': 1},{'source': 'SUPER + E'}):
             with self.subTest(changes=changes),self.assertRaises(ConfigError):s.validate(self.base+[dict(self.custom(),**changes)],self.base)
         with self.assertRaises(ConfigError):s.validate(self.base[1:],self.base)
 

@@ -1,12 +1,19 @@
 import tempfile
-from pathlib import Path
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
-from poly_shell.landscapes import KINDS, kind_for, svg_for, landscape_assets, palette_colors
+from poly_shell.landscapes import (
+    KINDS,
+    kind_for,
+    landscape_assets,
+    palette_colors,
+    svg_for,
+)
+from poly_shell.state import ConfigError, Paths, read_object, update_session
+
 from poly_shell import themes
-from poly_shell.state import Paths, ConfigError, read_object, update_session
 
 
 def geometry(source):

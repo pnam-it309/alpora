@@ -1,9 +1,8 @@
 """Unit tests for ALPORA panel and window CLI dispatchers."""
-import argparse
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, MagicMock
+from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from poly_shell import cli
 from poly_shell.commands import panel_cmd
@@ -76,6 +75,26 @@ class PanelCommandsTests(unittest.TestCase):
         mock_run.return_value = MagicMock(returncode=0)
         with patch.dict("os.environ", {"WAYLAND_DISPLAY": "wayland-1"}):
             self.assertEqual(panel_cmd.open_welcome(self.paths), 0)
+
+    def test_open_welcome_launches_in_app_slice_unit(self):
+        calls = []
+
+        def fake_run(cmd, **_kwargs):
+            calls.append(cmd)
+            # First IPC fails (not yet running), systemd-run succeeds, second IPC succeeds.
+            rc = 0 if (cmd[0] == "systemd-run" or len(calls) >= 3) else 1
+            return MagicMock(returncode=rc, stdout="", stderr="")
+
+        with patch.dict("os.environ", {"WAYLAND_DISPLAY": "wayland-1"}), \
+             patch("poly_shell.commands.panel_cmd.shutil.which", return_value="/usr/bin/systemd-run"), \
+             patch("poly_shell.commands.panel_cmd.subprocess.run", side_effect=fake_run):
+            self.assertEqual(panel_cmd.open_welcome(self.paths), 0)
+
+        sd_call = next(c for c in calls if c[0] == "systemd-run")
+        self.assertIn("--slice=app.slice", sd_call)
+        self.assertIn("--unit=poly-shell-welcome", sd_call)
+        self.assertIn("PartOf=graphical-session.target", sd_call)
+        self.assertIn("ExitType=cgroup", sd_call)
 
     @patch("poly_shell.cli.commands.handle_launcher")
     def test_cli_dispatches_launcher(self, mock_launcher):

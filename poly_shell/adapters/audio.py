@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from typing import Sequence
+
 from .base import SafeRunner
 
 
@@ -37,6 +37,14 @@ class AudioAdapter:
                 except ValueError:
                     pass
         return cls._cached_volume
+
+    @classmethod
+    def is_muted(cls) -> bool:
+        """Query whether default audio sink is muted via wpctl."""
+        if not SafeRunner.is_available("wpctl"):
+            return False
+        res = SafeRunner.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], timeout=3.0)
+        return res.returncode == 0 and "[MUTED]" in res.stdout
 
     @classmethod
     def set_volume(cls, percent: int) -> bool:

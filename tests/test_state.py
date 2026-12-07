@@ -1,13 +1,26 @@
 """Persistence and rollback checks; these do not touch the real desktop."""
-from concurrent.futures import ThreadPoolExecutor
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
-from poly_shell.integration import BEGIN, END, managed_autostart, patch_autostart, restore_autostart
-from poly_shell.state import ConfigError, Paths, atomic_json, defaults, read_object, update_session
+from poly_shell.integration import (
+    BEGIN,
+    END,
+    managed_autostart,
+    patch_autostart,
+    restore_autostart,
+)
+from poly_shell.state import (
+    ConfigError,
+    Paths,
+    atomic_json,
+    defaults,
+    read_object,
+    update_session,
+)
 
 
 class SessionTests(unittest.TestCase):

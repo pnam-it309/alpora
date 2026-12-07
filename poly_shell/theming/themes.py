@@ -1,34 +1,48 @@
 """Wallpaper collections, deterministic palettes and reversible coordinated themes."""
-from copy import deepcopy
-from datetime import datetime
 import colorsys
 import hashlib
+import itertools
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from datetime import datetime
+from pathlib import Path
 
-from ..core.state import (ConfigError, ROOT, Paths, atomic_json, read_object, state_lock,
-                    current_mode, profile_for, settings_for, merge)
+from ..core.state import (
+    ROOT,
+    ConfigError,
+    Paths,
+    atomic_json,
+    current_mode,
+    merge,
+    profile_for,
+    read_object,
+    settings_for,
+    state_lock,
+)
 from .appearance import atomic_text
-from .visual import visual_for
 from .landscapes import landscape_assets
-from .local_images import IMAGE_EXTENSIONS, discover_image_folders, discover_local_images
+from .local_images import (
+    IMAGE_EXTENSIONS,
+    discover_image_folders,
+    discover_local_images,
+)
 from .toolkit_theme import (
     HEX,
-    KEYS,
+    KEYS,  # noqa: F401
     border_lua,
-    ini_settings,
-    map_color,
-    mix,
-    rgb,
+    ini_settings,  # noqa: F401
+    map_color,  # noqa: F401
+    mix,  # noqa: F401
+    rgb,  # noqa: F401
     toolkit_files,
     toolkit_theme_name,
-    toolkit_theme_root,
+    toolkit_theme_root,  # noqa: F401
     validate_palette,
 )
+from .visual import visual_for
 
 IDS = ('alpine', 'moon-lake', 'forest-mist', 'warm-desert', 'northern-lights', 'rose-sunset', 'timeline')
 
@@ -274,7 +288,7 @@ def timeline_frame(paths):
     if path.is_file() and path.stat().st_mtime >= max(Path(stop['image']).stat().st_mtime for stop in stops):
         return path
     extended = stops + [dict(stops[0], minute=1440)]
-    lower, upper = next((a, b) for a, b in zip(extended, extended[1:]) if a['minute'] <= minute < b['minute'])
+    lower, upper = next((a, b) for a, b in itertools.pairwise(extended) if a['minute'] <= minute < b['minute'])
     if Image is None:
         nearest = lower if (minute - lower['minute']) <= (upper['minute'] - minute) else upper
         return Path(nearest['image'])
@@ -287,11 +301,10 @@ def timeline_frame(paths):
 
 
 def apply_theme(paths, ident, automatic=True, transition=None, *, activate=True):
-    from ..system.desktop import _wallpaper
-    from ..system.desktop import validate_transition
+    from ..core.state import appearance_for
+    from ..system.desktop import _wallpaper, validate_transition
     from ..system.indicators import mako_style
     from ..system.lockscreen import lock_style
-    from ..core.state import appearance_for
     if type(automatic) is not bool:
         raise ConfigError('Invalid palette mode')
     transition = validate_transition(transition)

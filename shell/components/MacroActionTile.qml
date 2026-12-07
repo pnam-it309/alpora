@@ -3,8 +3,6 @@ import QtQuick
 import ".."
 import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
 
 Button {
     id: root
@@ -23,10 +21,6 @@ Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     Accessible.name: title + (subtitle ? ", " + subtitle : "")
-
-    Process {
-        id: runner
-    }
 
     background: Rectangle {
         radius: Math.min(14, Session.visual.panelRadius)
@@ -92,8 +86,7 @@ Button {
     onClicked: {
         root.activated();
         if (root.execCommand && root.execCommand.length > 0) {
-            runner.command = ["bash", "-c", root.execCommand];
-            runner.running = true;
+            Session.launchCommand("", ["bash", "-c", root.execCommand]);
         }
     }
 }

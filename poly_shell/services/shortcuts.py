@@ -6,17 +6,17 @@ literal launch commands can be imported; other bindings remain external.
 """
 import ast
 import ctypes
-from functools import lru_cache
-from copy import deepcopy
-from datetime import datetime
 import hashlib
 import json
 import os
 import re
-import subprocess
+from copy import deepcopy
+from datetime import datetime
+from functools import lru_cache
+from typing import ClassVar
 
-from ..theming.appearance import atomic_text
 from ..core.state import ConfigError, atomic_json, read_object, state_lock
+from ..theming.appearance import atomic_text
 
 BEGIN = '-- BEGIN POLY SHELL SHORTCUTS'
 END = '-- END POLY SHELL SHORTCUTS'
@@ -55,7 +55,7 @@ def keysyms():
     except OSError as exc:
         if os.name == 'nt':
             class _DummyXkb:
-                _VALID_KEYSYMS = {
+                _VALID_KEYSYMS: ClassVar[set[str]] = {
                     *(chr(c) for c in range(ord('a'), ord('z') + 1)),
                     *(chr(c) for c in range(ord('A'), ord('Z') + 1)),
                     *(chr(c) for c in range(ord('0'), ord('9') + 1)),
@@ -71,7 +71,7 @@ def keysyms():
                     decoded = name.decode("utf-8", errors="ignore")
                     return 1 if (decoded.startswith("XF86") or decoded in self._VALID_KEYSYMS) else 0
             return _DummyXkb()
-        raise ConfigError('Нужна библиотека libxkbcommon для проверки клавиш') from exc
+        raise ConfigError("libxkbcommon is required to validate keybindings") from exc
 
 
 def key(value):
@@ -127,9 +127,9 @@ def literal(value, names):
 
 def row(shortcut, title, action, argument='', locked=False, repeat=False):
     shortcut = key(shortcut)
-    return dict(id='source-'+hashlib.sha256(str(signature(shortcut)).encode()).hexdigest()[:20],
-                source=shortcut, key=shortcut, title=title, action=action, argument=argument,
-                enabled=True, locked=locked, repeat=repeat)
+    return {'id': 'source-'+hashlib.sha256(str(signature(shortcut)).encode()).hexdigest()[:20],
+                'source': shortcut, 'key': shortcut, 'title': title, 'action': action, 'argument': argument,
+                'enabled': True, 'locked': locked, 'repeat': repeat}
 
 
 def source_rows(paths):
@@ -137,7 +137,7 @@ def source_rows(paths):
     if not path.is_file(): raise ConfigError('Редактор поддерживает Hyprland с hyprland.lua; файл не найден')
     text = path.read_text(encoding='utf-8')
     names = {'root':str(path.parent)+'/', 'indicator':''}
-    found = re.search(r'^local indicator\s*=\s*([^\r\n]+)', text, re.M)
+    found = re.search(r'^local indicator\s*=\s*([^\r\n]+)', text, re.MULTILINE)
     if found:
         try: names['indicator'] = literal(found[1], names)
         except (ValueError, SyntaxError): pass
@@ -228,10 +228,10 @@ def bind_signature(bind):
 def get(paths):
     values = effective(paths)
     managed = {signature(r['source']) for r in values if r['source']} | {signature(r['key']) for r in values}
-    external = [dict(key=b.get('key') or 'code:'+str(b.get('keycode')),modmask=b.get('modmask'),submap=b.get('submap',''))
+    external = [{'key': b.get('key') or 'code:'+str(b.get('keycode')),'modmask': b.get('modmask'),'submap': b.get('submap','')}
                 for b in active_binds() if bind_signature(b) not in managed or b.get('submap')]
-    return dict(values=values,actions=[dict(id=a,title=t) for a,t in ACTIONS],
-                globals=[dict(id=a,title=t) for a,t in GLOBAL_ACTIONS],external=external)
+    return {'values': values,'actions': [{'id': a,'title': t} for a,t in ACTIONS],
+                'globals': [{'id': a,'title': t} for a,t in GLOBAL_ACTIONS],'external': external}
 
 
 def validate(values, base):
@@ -331,7 +331,7 @@ def apply(paths, values, expected):
                 (backup/path.name).write_bytes(data)
         try:
             atomic_text(generated,generate(changes));atomic_text(config,text)
-            atomic_json(saved,dict(version=1,overrides=changes))
+            atomic_json(saved,{'version': 1,'overrides': changes})
             hypr('reload','config-only')
             errors_after = [e for e in json.loads(hypr('-j','configerrors')) if isinstance(e,str) and e.strip()]
             if any(error not in errors_before for error in errors_after): raise ConfigError('Hyprland rejected shortcuts: '+str(errors_after))
@@ -350,7 +350,7 @@ def apply(paths, values, expected):
             try: hypr('reload','config-only')
             except ConfigError as rollback: raise ConfigError('Cannot restore Hyprland: '+str(rollback)) from exc
             raise ConfigError('Changes rolled back / отменены: '+str(exc)) from exc
-        return dict(saved=True,values=values,backup=str(backup))
+        return {'saved': True,'values': values,'backup': str(backup)}
 
 
 def shortcuts_control(paths,action,payload):

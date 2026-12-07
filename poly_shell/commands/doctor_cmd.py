@@ -1,8 +1,9 @@
 """Command handler for system diagnostics and preflight checks."""
 import json
 from pathlib import Path
+
 from ..system.diagnostics import collect_diagnostic_bundle
-from ..system.preflight import run_preflight, format_preflight_report
+from ..system.preflight import format_preflight_report, run_preflight
 
 
 def handle_doctor(paths, args) -> int:

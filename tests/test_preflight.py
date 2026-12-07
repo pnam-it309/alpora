@@ -1,4 +1,3 @@
-import json
 import os
 import tempfile
 import unittest
@@ -6,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from poly_shell.cli import main
 from poly_shell.preflight import (
     check_compositor,
     check_directory_writable,
@@ -14,6 +12,8 @@ from poly_shell.preflight import (
     format_preflight_report,
     run_preflight,
 )
+
+from poly_shell.cli import main
 
 
 class TestPreflight(unittest.TestCase):
@@ -92,7 +92,7 @@ class TestPreflight(unittest.TestCase):
         self.assertIn("READY FOR INSTALLATION", text)
 
     def test_cli_preflight_json(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory():
             ret = main(["preflight", "--json"])
             # Exit code is either 0 or 1 depending on whether local machine has all required Linux tools
             self.assertIn(ret, (0, 1))

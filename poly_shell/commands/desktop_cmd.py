@@ -1,11 +1,12 @@
 """Command handler for desktop controls, wallpaper, OSD, lockscreen, and system integration."""
 import json
 import subprocess
+
 from ..adapters.base import SafeRunner
+from ..core.state import ROOT, ConfigError
 from ..system.desktop import control, wallpaper
 from ..system.indicators import show_indicator
 from ..system.lockscreen import lock_date
-from ..core.state import ConfigError, ROOT
 
 
 def handle_control(paths, args) -> int:
@@ -84,7 +85,12 @@ def handle_dotfiles(paths, args) -> int:
 
 
 def handle_windows_drives(paths, args) -> int:
-    from ..system.windows_fs import detect_windows_drives, mount_drive, unmount_drive, normalize_windows_path
+    from ..system.windows_fs import (
+        detect_windows_drives,
+        mount_drive,
+        normalize_windows_path,
+        unmount_drive,
+    )
     if args.action == "list":
         print(json.dumps(detect_windows_drives(), ensure_ascii=False))
     elif args.action == "mount":

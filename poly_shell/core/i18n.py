@@ -9,8 +9,6 @@ injected into the session snapshot so that QML receives it alongside other
 settings without an extra file watch.
 """
 import json
-import os
-from pathlib import Path
 
 from .state import ROOT
 

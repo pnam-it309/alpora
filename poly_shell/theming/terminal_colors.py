@@ -1,8 +1,8 @@
 """One terminal palette for saved configuration and existing emulator PTYs."""
 import os
-from pathlib import Path
 import re
 import stat
+from pathlib import Path
 
 
 def colors(p):

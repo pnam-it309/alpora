@@ -1,8 +1,8 @@
 """Unit tests for ArcadePhysics JavaScript logic (ALPORA Desktop Arcade Engine)."""
 import json
-from pathlib import Path
 import subprocess
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JS_FILE = ROOT / "shell/logic/ArcadePhysics.js"

@@ -64,7 +64,7 @@ def handle_privacy(args: argparse.Namespace) -> int:
         target = getattr(args, "app", None)
         perm = getattr(args, "permission", None)
         if not target or not perm:
-            _safe_print(f"Lỗi: Cần cung cấp <app_id> và <permission> (mic, camera, network).")
+            _safe_print("Lỗi: Cần cung cấp <app_id> và <permission> (mic, camera, network).")
             return 1
         res = service.set_permission(target, perm, allowed=(action == "allow"))
         if res.get("success"):

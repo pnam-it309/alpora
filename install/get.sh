@@ -3,10 +3,9 @@
 #                 A L P O R A   D E S K T O P   I N S T A L L E R
 #                     Archcraft-style 1-Click Bootstrap
 # ==============================================================================
-# One-line usage:
+# Recommended: clone and inspect before running ./install/install.sh.
+# One-line convenience bootstrap (only run from trusted network):
 #   curl -fsSL https://raw.githubusercontent.com/pnam-it309/alpora/main/install/get.sh | bash
-# or (domain alias):
-#   curl -fsSL https://alpora.dev/install.sh | bash
 # ==============================================================================
 set -euo pipefail
 
@@ -127,10 +126,33 @@ install_dependencies() {
     success "System packages and dependencies installed."
 }
 
+validate_branch_name() {
+    local branch="$1"
+    if [[ -z "$branch" || ${#branch} -gt 255 || "$branch" == -* || "$branch" == /* || "$branch" == */ || "$branch" == *. || "$branch" == *".."* || "$branch" == *"//"* || "$branch" == *"@{"* ]]; then
+        return 1
+    fi
+    if [[ ! "$branch" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ ]]; then
+        return 1
+    fi
+    local seg
+    local -a segments=()
+    IFS='/' read -r -a segments <<< "$branch"
+    for seg in "${segments[@]}"; do
+        if [[ -z "$seg" || "$seg" == "@" || "$seg" == .* || "$seg" == *.lock ]]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
 setup_repository() {
     local target_dir="${ALPORA_DIR:-$HOME/.local/share/alpora}"
     local repo_url="${ALPORA_REPO_URL:-https://github.com/pnam-it309/alpora.git}"
     local branch="${ALPORA_BRANCH:-main}"
+
+    if ! validate_branch_name "$branch"; then
+        error "Invalid ALPORA_BRANCH value: '$branch'"
+    fi
 
     # If already running inside cloned repo, use current dir
     if [[ -d "./.git" && -d "./dotfiles" && -d "./shell" ]]; then
@@ -138,23 +160,60 @@ setup_repository() {
         info "Running from existing local workspace: $target_dir"
     elif [[ -d "$target_dir/.git" ]]; then
         info "Existing ALPORA installation found at $target_dir. Pulling latest updates..."
-        git -C "$target_dir" fetch origin "$branch" --depth=1 || true
-        git -C "$target_dir" checkout "$branch" || true
-        git -C "$target_dir" reset --hard "origin/$branch" || true
+        if [[ -n "$(git -C "$target_dir" -c core.fileMode=false status --porcelain)" ]]; then
+            error "Uncommitted local changes exist in $target_dir; commit or stash them before updating."
+        fi
+        if ! git -C "$target_dir" fetch --depth=1 origin -- "refs/heads/${branch}:refs/remotes/origin/${branch}"; then
+            error "Failed to fetch ALPORA updates from origin/$branch."
+        fi
+        if ! git -C "$target_dir" checkout -B "$branch" "origin/$branch"; then
+            error "Failed to update local checkout at $target_dir to origin/$branch."
+        fi
     else
         info "Cloning ALPORA repository into $target_dir..."
         mkdir -p "$(dirname "$target_dir")"
-        git clone --depth=1 --branch "$branch" "$repo_url" "$target_dir"
+        git clone --depth=1 --branch "$branch" -- "$repo_url" "$target_dir"
     fi
 
     ALPORA_DIR="$target_dir"
-    chmod +x "$ALPORA_DIR/bin/"* "$ALPORA_DIR/install/"*.sh "$ALPORA_DIR/scripts/"*.sh || true
+    local exe_file
+    for exe_file in "$ALPORA_DIR/bin/"* "$ALPORA_DIR/install/"*.sh "$ALPORA_DIR/scripts/"*.sh; do
+        if [[ -f "$exe_file" && ! -x "$exe_file" ]]; then
+            chmod +x "$exe_file" || true
+        fi
+    done
+}
+
+backup_stow_conflicts() {
+    local pkg_dir="$1"
+    local target_home="$2"
+    local backup_root="$3"
+
+    while IFS= read -r -d '' src_file; do
+        local rel="${src_file#"$pkg_dir/"}"
+        local dest="$target_home/$rel"
+        if [[ -L "$dest" ]]; then
+            local resolved_dest resolved_src
+            resolved_dest="$(readlink -f "$dest" 2>/dev/null || true)"
+            resolved_src="$(readlink -f "$src_file" 2>/dev/null || true)"
+            if [[ "$resolved_dest" == "$resolved_src" ]]; then
+                continue
+            fi
+        elif [[ ! -e "$dest" ]]; then
+            continue
+        fi
+        mkdir -p "$backup_root/$(dirname "$rel")"
+        mv "$dest" "$backup_root/$rel"
+        warn "Backed up conflicting file: $dest -> $backup_root/$rel"
+    done < <(find "$pkg_dir" -type f -print0)
 }
 
 stow_dotfiles() {
     info "Stowing user dotfiles via GNU Stow..."
     local target_home="${HOME}"
     local dotfiles_dir="$ALPORA_DIR/dotfiles"
+    local backup_root
+    backup_root="${XDG_CONFIG_HOME:-$target_home/.config}/alpora-backups/$(date +%Y%m%d-%H%M%S)"
 
     mkdir -p "$target_home/.config/hypr"
     mkdir -p "$target_home/.config/poly-shell"
@@ -173,10 +232,10 @@ stow_dotfiles() {
     for pkg in "${packages[@]}"; do
         if [[ -d "$pkg" ]]; then
             info "  -> Linking package: $pkg"
-            stow -R -v 1 -t "$target_home" "$pkg" 2>&1 | sed 's/^/     /' || {
-                warn "Stow conflict detected for $pkg. Adopting existing files..."
-                stow --adopt -v 1 -t "$target_home" "$pkg" 2>&1 | sed 's/^/     /' || true
-            }
+            backup_stow_conflicts "$dotfiles_dir/$pkg" "$target_home" "$backup_root"
+            if ! stow -R -v 1 -t "$target_home" "$pkg" 2>&1 | sed 's/^/     /'; then
+                error "Failed to stow dotfile package '$pkg'."
+            fi
         fi
     done
 

@@ -1,8 +1,9 @@
 """Audio domain service managing WirePlumber/PipeWire endpoints and MPRIS."""
 import logging
-from ..core.service import BaseService
+
 from ..adapters.audio import AudioAdapter
-from ..contracts.hardware import AudioStateDTO, AudioDeviceDTO
+from ..contracts.hardware import AudioDeviceDTO, AudioStateDTO
+from ..core.service import BaseService
 
 logger = logging.getLogger(__name__)
 
@@ -20,10 +21,11 @@ class AudioService(BaseService):
     def get_state(self) -> AudioStateDTO:
         available = self.health_check()
         volume = self._adapter.get_volume() if available else 0.0
+        muted = self._adapter.is_muted() if available else False
         return AudioStateDTO(
             available=available,
             volume=volume,
-            muted=False,
+            muted=muted,
             output_device=AudioDeviceDTO(
                 id="@DEFAULT_AUDIO_SINK@",
                 name="Default Output",

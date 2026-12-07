@@ -7,6 +7,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -32,7 +35,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Installing static analysis dependencies (attempt $attempt/3)..."
-            sudo apt-get update && sudo apt-get install -y shellcheck shfmt lua5.4 yamllint jq && break || {
+            sudo apt-get update && sudo apt-get install -y gcc shellcheck shfmt lua5.4 yamllint jq && break || {
               echo "apt-get install failed. Retrying in 5 seconds..."
               sleep 5
             }
@@ -58,10 +61,10 @@ jobs:
             install/*.sh \
             scripts/*.sh scripts/check scripts/format scripts/build/build-shaders || true
 
-      - name: 3. Python Lint (advisory baseline)
+      - name: 3. Python Lint (Ruff)
         run: |
-          echo "Advisory: reporting existing project-wide Ruff findings..."
-          ruff check poly_shell/ tests/ || true
+          echo "Checking Python lint with Ruff..."
+          ruff check poly_shell/ tests/
 
       - name: 3a. Python Formatting (advisory baseline)
         run: ruff format --check poly_shell/ tests/ || true
@@ -95,9 +98,14 @@ jobs:
         run: |
           echo "Validating workflow and YAML configurations..."
           yamllint -d "{extends: relaxed, rules: {line-length: {max: 160}}}" \
-            .github/workflows/*.yml
+            .github/workflows/*.yml .github/dependabot.yml
 
-      - name: 7. Lua Configuration & Dispatcher Syntax Check
+      - name: 7. C Fast IPC Client Compile Check
+        run: |
+          echo "Compiling poly_shell/core/fast_ipc_client.c..."
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/poly-ipc-fast poly_shell/core/fast_ipc_client.c
+
+      - name: 8. Lua Configuration & Dispatcher Syntax Check
         run: |
           echo "Compiling Lua integration scripts with luac..."
           luac -p dotfiles/hypr/.config/hypr/alpora-session.lua
@@ -187,10 +195,10 @@ jobs:
       - name: Test 6 - Dry-Run Uninstall Script
         run: sudo -u archuser ./install/uninstall.sh --dry-run
 
-      - name: Test 7 - Arch Linux PKGBUILD Validation
+      - name: Test 7 - Arch Linux PKGBUILD & .SRCINFO Validation
         run: |
-          echo "Validating Arch Linux PKGBUILD syntax with makepkg..."
-          sudo -u archuser bash -c "cd packaging/aur && makepkg --printsrcinfo >/dev/null"
+          echo "Validating Arch Linux PKGBUILD syntax and .SRCINFO sync with makepkg..."
+          sudo -u archuser bash -c "cd packaging/aur && makepkg --printsrcinfo | diff -u .SRCINFO -"
 
   # ---------------------------------------------------------------------------
   # 4. Dry-Run Installation Test (Debian / Ubuntu Non-Arch Distro)

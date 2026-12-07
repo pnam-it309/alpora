@@ -8,14 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
-from ..core.state import Paths, ROOT
+from ..core.state import ROOT, Paths
 from ..services.update_service import UpdateService
 from ..system.fetch import card_appearance, cells, clean, fit
 
 _DEFAULT_THEME_LABEL = "Alpine"
-_DEFAULT_ALPINE_PALETTE: Dict[str, str] = {
+_DEFAULT_ALPINE_PALETTE: dict[str, str] = {
     "background": "#202829",
     "surface": "#303a36",
     "accent": "#b8cba1",
@@ -26,7 +26,7 @@ _DEFAULT_ALPINE_PALETTE: Dict[str, str] = {
     "border": "#59655c",
 }
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
-_APPLY_STEPS: Tuple[Tuple[str, str], ...] = (
+_APPLY_STEPS: tuple[tuple[str, str], ...] = (
     ("Kiểm tra kho lưu trữ & máy chủ phát hành", "Checking release channel"),
     ("Tạo bản sao lưu cấu hình nguyên tử", "Creating atomic backup snapshot"),
     ("Tải & đồng bộ mã nguồn ALPORA OS", "Synchronizing OTA update package"),
@@ -57,7 +57,7 @@ def _supports_truecolor(stream: Any = None) -> bool:
     return bool(callable(isatty) and isatty())
 
 
-def _load_theme_appearance() -> Tuple[str, Dict[str, str]]:
+def _load_theme_appearance() -> tuple[str, dict[str, str]]:
     """Fetch active theme label and palette via card_appearance, falling back to Alpine."""
     palette = dict(_DEFAULT_ALPINE_PALETTE)
     try:
@@ -71,12 +71,12 @@ def _load_theme_appearance() -> Tuple[str, Dict[str, str]]:
         return _DEFAULT_THEME_LABEL, palette
 
 
-def _wrap_cells(text: str, width: int) -> List[str]:
+def _wrap_cells(text: str, width: int) -> list[str]:
     """Wrap text into lines fitting within `width` terminal display cells."""
     cleaned = clean(text)
     if width <= 1:
         return [cleaned]
-    lines: List[str] = []
+    lines: list[str] = []
     for raw_line in cleaned.splitlines() or [""]:
         if not raw_line:
             lines.append("")
@@ -120,10 +120,10 @@ class UpdateCenterTUI:
 
     def __init__(
         self,
-        theme_label: Optional[str] = None,
-        palette: Optional[Dict[str, str]] = None,
-        color: Optional[bool] = None,
-        inner_width: Optional[int] = None,
+        theme_label: str | None = None,
+        palette: dict[str, str] | None = None,
+        color: bool | None = None,
+        inner_width: int | None = None,
     ) -> None:
         if theme_label is None or palette is None:
             loaded_label, loaded_palette = _load_theme_appearance()
@@ -142,7 +142,7 @@ class UpdateCenterTUI:
         else:
             self.inner_width = 66
 
-    def _ink(self, role: str, bg: bool = False, stream_color: Optional[bool] = None) -> str:
+    def _ink(self, role: str, bg: bool = False, stream_color: bool | None = None) -> str:
         use_color = self.color if stream_color is None else stream_color
         if not use_color:
             return ""
@@ -154,23 +154,23 @@ class UpdateCenterTUI:
         b = int(hex_color[5:7], 16)
         return f"\033[{48 if bg else 38};2;{r};{g};{b}m"
 
-    def _style(self, value: str, role: str = "text", bold: bool = False, stream_color: Optional[bool] = None) -> str:
+    def _style(self, value: str, role: str = "text", bold: bool = False, stream_color: bool | None = None) -> str:
         use_color = self.color if stream_color is None else stream_color
         if not use_color:
             return value
         prefix = ("\033[1m" if bold else "") + self._ink(role, bg=False, stream_color=use_color)
         return f"{prefix}{value}\033[0m"
 
-    def _top_border(self, stream_color: Optional[bool] = None) -> str:
+    def _top_border(self, stream_color: bool | None = None) -> str:
         return self._style("╭" + "─" * self.inner_width + "╮", "border", stream_color=stream_color)
 
-    def _divider(self, stream_color: Optional[bool] = None) -> str:
+    def _divider(self, stream_color: bool | None = None) -> str:
         return self._style("├" + "─" * self.inner_width + "┤", "border", stream_color=stream_color)
 
-    def _bottom_border(self, stream_color: Optional[bool] = None) -> str:
+    def _bottom_border(self, stream_color: bool | None = None) -> str:
         return self._style("╰" + "─" * self.inner_width + "╯", "border", stream_color=stream_color)
 
-    def _row(self, content: str, raw_len: int, stream_color: Optional[bool] = None) -> str:
+    def _row(self, content: str, raw_len: int, stream_color: bool | None = None) -> str:
         pad = max(0, self.inner_width - raw_len)
         edge = self._style("│", "border", stream_color=stream_color)
         return f"{edge}{content}{' ' * pad}{edge}"
@@ -183,13 +183,13 @@ class UpdateCenterTUI:
         body = "  " + self._style(k_txt, "secondary") + self._style(v_txt, value_role) + "  "
         return self._row(body, self.inner_width)
 
-    def _text_row(self, text: str, role: str = "text", bold: bool = False, indent: int = 2, stream_color: Optional[bool] = None) -> str:
+    def _text_row(self, text: str, role: str = "text", bold: bool = False, indent: int = 2, stream_color: bool | None = None) -> str:
         avail = self.inner_width - indent - 2
         fitted = fit(text, avail)
         body = (" " * indent) + self._style(fitted, role, bold=bold, stream_color=stream_color) + "  "
         return self._row(body, self.inner_width, stream_color=stream_color)
 
-    def _header_rows(self, subtitle: str = "Over-The-Air System & Shell Updater") -> List[str]:
+    def _header_rows(self, subtitle: str = "Over-The-Air System & Shell Updater") -> list[str]:
         """Build the mountain mark + ALPORA OS / UPDATE CENTER banner."""
         w = self.inner_width - 4
         title = "A L P O R A   O S   /   U P D A T E   C E N T E R"
@@ -237,7 +237,7 @@ class UpdateCenterTUI:
         empty = width - filled
         return f"[{'█' * filled}{'░' * empty}] {clamped:3d}%"
 
-    def render_check(self, info: Dict[str, Any], show_shortcuts: bool = False) -> str:
+    def render_check(self, info: dict[str, Any], show_shortcuts: bool = False) -> str:
         """Render the full ALPORA Update Center overview and changelog panel."""
         current_ver = clean(info.get("current_version", "1.0.0"))
         latest_ver = clean(info.get("latest_version", current_ver))
@@ -264,7 +264,7 @@ class UpdateCenterTUI:
             notes = (info.get("release_notes") or "").strip()
             if notes:
                 note_width = self.inner_width - 6
-                wrapped: List[str] = []
+                wrapped: list[str] = []
                 for note_line in notes.splitlines()[:10]:
                     wrapped.extend(_wrap_cells(note_line, note_width))
                 for wrapped_line in wrapped[:12]:
@@ -315,7 +315,7 @@ class UpdateCenterTUI:
             f"{self._style(f'({title_en})', 'muted')}"
         )
 
-    def render_apply_result(self, res: Dict[str, Any]) -> Tuple[str, bool]:
+    def render_apply_result(self, res: dict[str, Any]) -> tuple[str, bool]:
         """Render the final result frame (`[THÀNH CÔNG]` or `[LỖI]`)."""
         success = bool(res.get("success"))
         use_color = self.color if success else _supports_truecolor(sys.stderr)
