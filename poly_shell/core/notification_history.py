@@ -51,12 +51,12 @@ class NotificationItem(BaseDTO):
 
         return cls(
             id=raw_id,
-            app_name=str(data.get("app_name") or data.get("appName") or "System"),
+            app_name=str(data.get("app_name") or data.get("appName") or data.get("app-name") or "System"),
             summary=str(data.get("summary") or ""),
             body=str(data.get("body") or ""),
             urgency=urgency,
             timestamp=float(data.get("timestamp") or time.time()),
-            app_icon=str(data.get("app_icon") or data.get("appIcon") or ""),
+            app_icon=str(data.get("app_icon") or data.get("appIcon") or data.get("app-icon") or ""),
             category=str(data.get("category") or ""),
             actions=actions,
             read=bool(data.get("read", False)),
@@ -81,13 +81,26 @@ class NotificationHistory:
         self._lock = threading.RLock()
         self._buffer: deque[dict[str, Any]] = deque(maxlen=self.max_size)
         self._hidden_ids: set[str] = set()
+        self._hidden_fingerprints: dict[str, str] = {}
         self.load()
+
+    @staticmethod
+    def _item_fingerprint(item: dict[str, Any]) -> str:
+        return json.dumps(
+            [
+                str(item.get("app_name") or ""),
+                str(item.get("summary") or ""),
+                str(item.get("body") or ""),
+            ],
+            ensure_ascii=False,
+        )
 
     def load(self) -> None:
         """Load history from disk, migrating older hidden ID maps if present."""
         with self._lock:
             self._buffer.clear()
             self._hidden_ids.clear()
+            self._hidden_fingerprints.clear()
             if not self.storage_path.exists():
                 return
             try:
@@ -99,6 +112,9 @@ class NotificationHistory:
                     raw_hidden = data.get("hidden", [])
                     if isinstance(raw_hidden, list):
                         self._hidden_ids = {str(item) for item in raw_hidden}
+                    raw_fps = data.get("hidden_fingerprints", {})
+                    if isinstance(raw_fps, dict):
+                        self._hidden_fingerprints = {str(k): str(v) for k, v in raw_fps.items()}
 
                     raw_items = data.get("items", [])
                     if isinstance(raw_items, list):
@@ -124,6 +140,7 @@ class NotificationHistory:
                     "max_size": self.max_size,
                     "updated_at": time.time(),
                     "hidden": sorted(self._hidden_ids),
+                    "hidden_fingerprints": self._hidden_fingerprints,
                     "items": list(self._buffer),
                 }
                 serialized = json.dumps(payload, indent=2, ensure_ascii=False)
@@ -162,6 +179,7 @@ class NotificationHistory:
 
             # Deduplicate by removing existing notification with identical ID
             self._hidden_ids.discard(str_id)
+            self._hidden_fingerprints.pop(str_id, None)
             self._buffer = deque(
                 [item for item in self._buffer if str(item.get("id")) != str_id],
                 maxlen=self.max_size,
@@ -221,7 +239,9 @@ class NotificationHistory:
             initial_count = len(self._buffer)
             if app is None:
                 for item in self._buffer:
-                    self._hidden_ids.add(str(item.get("id")))
+                    sid = str(item.get("id"))
+                    self._hidden_ids.add(sid)
+                    self._hidden_fingerprints[sid] = self._item_fingerprint(item)
                 self._buffer.clear()
                 cleared_count = initial_count
             else:
@@ -229,7 +249,9 @@ class NotificationHistory:
                 retained_list: list[dict[str, Any]] = []
                 for item in self._buffer:
                     if item.get("app_name", "").lower() == target_app:
-                        self._hidden_ids.add(str(item.get("id")))
+                        sid = str(item.get("id"))
+                        self._hidden_ids.add(sid)
+                        self._hidden_fingerprints[sid] = self._item_fingerprint(item)
                     else:
                         retained_list.append(item)
                 retained = deque(retained_list, maxlen=self.max_size)
@@ -255,7 +277,11 @@ class NotificationHistory:
                 sanitized = NotificationItem.sanitize(raw).to_dict()
                 str_id = str(sanitized["id"])
                 if str_id in self._hidden_ids:
-                    continue
+                    recorded_fp = self._hidden_fingerprints.get(str_id)
+                    if recorded_fp is None or recorded_fp == self._item_fingerprint(sanitized):
+                        continue
+                    self._hidden_ids.discard(str_id)
+                    self._hidden_fingerprints.pop(str_id, None)
                 prev = existing_by_id.get(str_id)
                 if prev is not None:
                     if (
@@ -290,6 +316,7 @@ class NotificationHistory:
         with self._lock:
             str_id = str(notification_id)
             initial_count = len(self._buffer)
+            removed_items = [i for i in self._buffer if str(i.get("id")) == str_id]
             self._buffer = deque(
                 [i for i in self._buffer if str(i.get("id")) != str_id],
                 maxlen=self.max_size,
@@ -297,6 +324,8 @@ class NotificationHistory:
             removed = len(self._buffer) < initial_count
             if removed:
                 self._hidden_ids.add(str_id)
+                if removed_items:
+                    self._hidden_fingerprints[str_id] = self._item_fingerprint(removed_items[-1])
                 self.save()
                 self._broadcast(
                     "dismiss",

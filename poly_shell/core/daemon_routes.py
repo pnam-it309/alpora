@@ -133,7 +133,7 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
     # File Inspector endpoint (bounded walk + IPC containment + 50MB hash cap)
     def _files_inspect(p: dict[str, Any]) -> dict[str, Any]:
         paths = Paths.current()
-        safe_path = _validate_ipc_user_path(str(p.get("path", "")), paths)
+        safe_path = _validate_ipc_user_path(p.get("path"), paths)
         return FileInspectorService.inspect(
             str(safe_path),
             compute_hashes=bool(p.get("compute_hashes", True)),
@@ -192,7 +192,7 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
 
         paths = Paths.current()
         safe_out = _validate_ipc_user_path(
-            str(p.get("output", "my-desktop.alpora-rice")),
+            p.get("output", "my-desktop.alpora-rice"),
             paths,
             default_base=Path.home(),
         )
@@ -209,7 +209,7 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
         from .rice_package import import_rice
 
         paths = Paths.current()
-        safe_file = _validate_ipc_user_path(str(p.get("file", "")), paths)
+        safe_file = _validate_ipc_user_path(p.get("file"), paths)
         res = import_rice(paths, safe_file, apply=bool(p.get("apply", True)))
         return {"success": True, **res}
 
@@ -223,7 +223,8 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
         return WidgetManager(user_dir=Paths.current().config / "widgets")
 
     def _widget_install(p: dict[str, Any]) -> dict[str, Any]:
-        widget = _widget_manager().install_widget(str(p.get("path", "")), force=bool(p.get("force", False)))
+        safe_src = _validate_ipc_user_path(p.get("path"), Paths.current())
+        widget = _widget_manager().install_widget(safe_src, force=bool(p.get("force", False)))
         _broadcast_widget_updated(ipc_server, "install", {"id": widget.get("id", "")})
         return {"success": True, "widget": widget}
 

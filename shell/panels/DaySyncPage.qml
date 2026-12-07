@@ -30,8 +30,8 @@ ColumnLayout {
         const script = mode === "export"
             ? 'if command -v zenity >/dev/null 2>&1; then exec zenity --file-selection --save --filename="$HOME/alpora-planner.ics"; elif command -v kdialog >/dev/null 2>&1; then exec kdialog --getsavefilename "$HOME/alpora-planner.ics" "*.ics"; fi'
             : 'if command -v zenity >/dev/null 2>&1; then exec zenity --file-selection --file-filter="*.ics"; elif command -v kdialog >/dev/null 2>&1; then exec kdialog --getopenfilename "$HOME" "*.ics"; fi';
-        const wrapped = 'if command -v systemd-run >/dev/null 2>&1; then exec systemd-run --user --slice=app.slice --quiet --collect --pipe --wait -p PartOf=graphical-session.target -p ExitType=cgroup --unit="' + unit + '" -- sh -c ' + JSON.stringify(script) + '; else ' + script + '; fi';
-        filePicker.command = ["sh", "-c", wrapped];
+        const launcher = 'if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-active --quiet default.target 2>/dev/null; then exec systemd-run --user --slice=app.slice --quiet --collect --pipe --wait -p PartOf=graphical-session.target -p ExitType=cgroup --unit="$1" -- sh -c "$2"; else exec sh -c "$2"; fi';
+        filePicker.command = ["sh", "-c", launcher, "picker", unit, script];
         filePicker.running = true;
     }
 

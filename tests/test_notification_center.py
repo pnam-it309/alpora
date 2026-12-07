@@ -151,6 +151,14 @@ class TestNotificationHistoryBuffer(unittest.TestCase):
         self.assertEqual(res3["added"], 0)
         self.assertEqual(len(self.history.get_history()), 0)
 
+        # Reused mako ID with different content after daemon/mako restart must NOT be dropped
+        res4 = self.history.sync_items([{"id": "11", "app-name": "Calendar", "summary": "Standup", "app-icon": "cal"}])
+        self.assertEqual(res4["added"], 1)
+        items_after = self.history.get_history()
+        self.assertEqual(len(items_after), 1)
+        self.assertEqual(items_after[0]["app_name"], "Calendar")
+        self.assertEqual(items_after[0]["app_icon"], "cal")
+
     def test_mark_as_read(self):
         """Verify marking single, per-app, and all notifications as read."""
         self.history.add({"id": "m1", "app_name": "Mail", "summary": "Mail 1", "read": False})

@@ -116,7 +116,7 @@ DesktopWidgetCard {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: notifCard.modelData.app_name || notifCard.modelData.appName || notifCard.modelData.summary || "Notification"
+                                    text: notifCard.modelData.app_name || notifCard.modelData.appName || notifCard.modelData["app-name"] || notifCard.modelData.summary || "Notification"
                                     color: Session.foreground
                                     font.family: Session.fontFamily
                                     font.pixelSize: 11

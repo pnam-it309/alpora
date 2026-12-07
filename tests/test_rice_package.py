@@ -204,6 +204,46 @@ class TestRicePackage(unittest.TestCase):
         with self.assertRaises(ConfigError):
             import_rice(self.paths, nested_bad_rice, apply=True)
 
+    def test_export_rice_suffix_symlink_and_custom_palette_preserved(self):
+        import tarfile
+
+        from poly_shell.core.state import ConfigError
+
+        # 1. Symlink check must run AFTER appending .alpora-rice suffix
+        target = self.root / "do_not_overwrite.txt"
+        target.write_text("KEEP", encoding="utf-8")
+        sym_out = self.root / "my.v1.alpora-rice"
+        sym_out.symlink_to(target)
+        with self.assertRaises(ConfigError):
+            export_rice(self.paths, self.root / "my.v1")
+        self.assertEqual(target.read_text(encoding="utf-8"), "KEEP")
+
+        # 2. Importing known theme with custom palette preserves custom palette in appearance.json
+        custom_palette = {
+            "background": "#101010",
+            "surface": "#1c1c1c",
+            "text": "#f0f0f0",
+            "muted": "#aaaaaa",
+            "accent": "#ff5500",
+            "secondary": "#00aa88",
+            "cool": "#3366ff",
+            "border": "#444444",
+        }
+        custom_rice = self.root / "custom-alpine.alpora-rice"
+        manifest = json.dumps({"name": "Custom Alpine"}).encode("utf-8")
+        theme_payload = json.dumps({"theme": "alpine", "colorsFromWallpaper": False, "palette": custom_palette}).encode("utf-8")
+        with tarfile.open(custom_rice, "w:gz") as tar:
+            for name, payload in (("rice.json", manifest), ("theme.json", theme_payload)):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+
+        target_root = self.root / "target_custom"
+        target_paths = Paths(target_root / "config", target_root / "state", target_root / "runtime")
+        import_rice(target_paths, custom_rice, apply=True)
+        saved_app = json.loads((target_paths.config / "appearance.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved_app["palette"]["accent"], "#ff5500")
+
 
 if __name__ == "__main__":
     unittest.main()

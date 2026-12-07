@@ -107,6 +107,7 @@ class BluetoothService:
         bounded_sec = max(2, min(15, int(duration)))
 
         def _run_scan() -> None:
+            proc: subprocess.Popen[str] | None = None
             try:
                 proc = subprocess.Popen(
                     ["bluetoothctl", "--timeout", str(bounded_sec), "scan", "on"],
@@ -119,9 +120,20 @@ class BluetoothService:
                 proc.wait(timeout=bounded_sec + 2)
             except Exception as exc:
                 logger.debug("Async bluetooth scan ended: %s", exc)
+                if proc is not None and proc.poll() is None:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=1.0)
+                    except Exception:
+                        try:
+                            proc.kill()
+                            proc.wait(timeout=1.0)
+                        except Exception:
+                            pass
             finally:
                 with cls._scan_lock:
-                    cls._scan_proc = None
+                    if cls._scan_proc is proc:
+                        cls._scan_proc = None
             if ipc_server and getattr(ipc_server, "is_running", False):
                 try:
                     ipc_server.broadcast(

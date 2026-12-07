@@ -370,7 +370,7 @@ ScrollView {
                         const shellRoot = Quickshell.env("POLY_SHELL_ROOT");
                         const targetScreen = Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "";
                         if (shellRoot && targetScreen) {
-                            Quickshell.execDetached(["quickshell", "ipc", "--path", shellRoot + "/shell/shell.qml", "call", "quick-settings-" + targetScreen, "navigate", "bluetooth-pair"]);
+                            Quickshell.execDetached(["quickshell", "ipc", "--path", shellRoot + "/shell", "call", "quick-settings-" + targetScreen, "navigate", "bluetooth-pair"]);
                         } else {
                             root.terminal(["bluetoothctl"]);
                         }

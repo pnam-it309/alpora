@@ -30,7 +30,12 @@ ColumnLayout {
             return;
         root.scanning = true;
         root.errorMessage = "";
-        IpcClient.request("bluetooth.scan", { enable: true }, function(_ok, _res) {
+        IpcClient.request("bluetooth.scan", { enable: true }, function(res, err) {
+            if (err || (res && res.started === false)) {
+                root.scanning = false;
+                root.errorMessage = (res && res.error) || err || I18n.tr("common.failed");
+                return;
+            }
             root.refreshDevices();
             scanCooldown.restart();
         });
@@ -90,7 +95,7 @@ ColumnLayout {
 
     Timer {
         id: scanCooldown
-        interval: 3000
+        interval: 9000
         repeat: false
         onTriggered: {
             root.scanning = false;
@@ -117,6 +122,8 @@ ColumnLayout {
         onCancelled: {
             root.selectedDevice = null;
             root.pairingInProgress = false;
+            root.pendingPairMac = "";
+            pairTimeout.stop();
             root.errorMessage = "";
         }
         onConfirmed: function(pin) {

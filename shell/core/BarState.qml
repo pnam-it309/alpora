@@ -83,10 +83,13 @@ Singleton {
     property var hiddenHistory: []
     readonly property var visibleHistory: history.filter((item, index, all) => !notifications.some(active => active.id === item.id) && !hiddenHistory.includes(notificationKey(item)) && all.findIndex(other => other.id === item.id) === index)
     readonly property bool notificationBusy: notificationWriter.running
-    function notificationKey(item: var): string { return JSON.stringify([notificationOwner, item.id, item.app_name, item.summary, item.body]); }
-    function hideHistory(): void {
+    function notificationKey(item: var): string { return JSON.stringify([notificationOwner, item.id, item.app_name || item.appName || item["app-name"] || "", item.summary, item.body]); }
+    function hideLocalHistory(): void {
         hiddenHistory = hiddenHistory.concat(visibleHistory.map(item => notificationKey(item))).slice(-500);
         historyPreferences.setText(JSON.stringify({ hidden: hiddenHistory }));
+    }
+    function hideHistory(): void {
+        hideLocalHistory();
         if (IpcClient.socketConnected) {
             IpcClient.request("notifications.clear", {}, null);
         }
@@ -258,8 +261,7 @@ Singleton {
         target: IpcClient
         function onEventReceived(eventName: string, eventData: var): void {
             if (eventName === "notifications.updated" && eventData && eventData.action === "clear" && !eventData.app) {
-                root.hiddenHistory = root.hiddenHistory.concat(root.visibleHistory.map(item => root.notificationKey(item))).slice(-500);
-                historyPreferences.setText(JSON.stringify({ hidden: root.hiddenHistory }));
+                root.hideLocalHistory();
             }
         }
     }

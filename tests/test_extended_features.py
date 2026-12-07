@@ -203,7 +203,7 @@ class TestExtendedFeatures(unittest.TestCase):
         with patch("poly_shell.core.daemon_routes.Paths.current", return_value=self.paths):
             inspected = ipc.handlers["files.inspect"]({"path": str(sample_file)})
             self.assertTrue(inspected["exists"])
-            for forbidden in ("/", "/etc/passwd", str(self.paths.state / "../etc/passwd")):
+            for forbidden in ("/", "/etc/passwd", str(self.paths.state / "../etc/passwd"), None):
                 with self.assertRaises(ConfigError):
                     ipc.handlers["files.inspect"]({"path": forbidden})
 
@@ -215,6 +215,10 @@ class TestExtendedFeatures(unittest.TestCase):
                 ipc.handlers["rice.export"]({"output": "/etc/evil.alpora-rice"})
             with self.assertRaises(ConfigError):
                 ipc.handlers["rice.import"]({"file": "/etc/passwd"})
+            with self.assertRaises(ConfigError):
+                ipc.handlers["rice.import"]({"file": None})
+            with self.assertRaises(ConfigError):
+                ipc.handlers["widget.install"]({"path": "/etc/passwd"})
 
             created_w = ipc.handlers["widget.create"]({"id": "ipc-test-w", "name": "IPC Test"})
             self.assertTrue(created_w["success"])

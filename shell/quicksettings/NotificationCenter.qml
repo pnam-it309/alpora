@@ -102,7 +102,7 @@ ColumnLayout {
     function clearAll(): void {
         if (IpcClient.socketConnected) {
             IpcClient.request("notifications.clear", {}, (_res, _err) => {
-                BarState.hideHistory();
+                BarState.hideLocalHistory();
                 root.refresh();
             });
         } else {

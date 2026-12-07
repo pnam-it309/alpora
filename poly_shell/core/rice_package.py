@@ -105,9 +105,20 @@ def _apply_imported_theme(paths: Paths, theme_data: dict[str, Any]) -> None:
     if is_known:
         try:
             themes.apply_theme(paths, ident, automatic=auto_colors, activate=False)
+            custom_palette = theme_data.get("palette")
+            if isinstance(custom_palette, dict):
+                app_path = paths.config / "appearance.json"
+                existing = read_object(app_path) if app_path.exists() else {}
+                appearance = dict(existing) if isinstance(existing, dict) else {}
+                appearance["palette"] = custom_palette
+                atomic_json(app_path, appearance)
+                try:
+                    update_session(paths)
+                except (ConfigError, OSError):
+                    pass
             if paths.config == Paths.current().config:
                 doc = themes.load_theme(paths, ident)
-                palette = theme_data.get("palette") or doc.get("palette")
+                palette = custom_palette or doc.get("palette")
                 if isinstance(palette, dict):
                     try:
                         themes.runtime_border(palette)
@@ -147,10 +158,10 @@ def export_rice(
         if any(c in text for c in "\0\r\n"):
             raise ConfigError(f"Control character not allowed in {label}")
     out = Path(output_path).expanduser()
+    if not out.name.endswith(".alpora-rice") and not out.name.endswith(".tar.gz"):
+        out = Path(f"{out}.alpora-rice")
     if out.is_symlink():
         raise ConfigError(f"Refusing to overwrite symlink for rice export: {out}")
-    if not out.name.endswith(".alpora-rice") and not out.name.endswith(".tar.gz"):
-        out = out.with_suffix(".alpora-rice")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     if hasattr(paths, "runtime") and paths.runtime:

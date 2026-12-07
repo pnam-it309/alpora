@@ -241,7 +241,7 @@ Rectangle {{
     implicitWidth: 320
     implicitHeight: 180
     radius: (root.shellSession && root.shellSession.visual) ? root.shellSession.visual.widgetRadius : 16
-    color: root.shellGlass ? root.shellGlass.materialTop(0.85) : sysPalette.window
+    color: root.shellGlass ? root.shellGlass.materialTop((root.shellSession && root.shellSession.visual) ? root.shellSession.visual.widgetOpacity : 85) : sysPalette.window
     border.width: (root.shellSession && root.shellSession.visual) ? root.shellSession.visual.widgetBorder : 1
     border.color: (root.shellGlass && root.shellSession) ? root.shellGlass.tint(root.shellSession.foreground, 0.22) : sysPalette.mid
 

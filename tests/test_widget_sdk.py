@@ -124,6 +124,8 @@ class WidgetManagerTests(unittest.TestCase):
         self.assertIn("shellSession", qml)
         self.assertIn("shellGlass", qml)
         self.assertIn("SystemPalette", qml)
+        self.assertIn("widgetOpacity", qml)
+        self.assertNotIn("materialTop(0.85)", qml)
         self.assertNotIn("#202020", qml)
         self.assertNotIn("#ffffff", qml)
 

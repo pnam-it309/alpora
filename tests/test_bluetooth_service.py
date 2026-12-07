@@ -148,6 +148,33 @@ Device 00:1B:66:AA:BB:CC Keychron K2
                 time.sleep(0.02)
             self.assertTrue(any(e.event == "bluetooth.pair_result" and e.data["success"] for e in events))
 
+    @patch("poly_shell.services.bluetooth_service.SafeRunner.is_available", return_value=True)
+    @patch("poly_shell.services.bluetooth_service.subprocess.Popen")
+    def test_scan_async_timeout_terminates_process(self, mock_popen, _mock_avail):
+        import subprocess
+        import time
+
+        mock_proc = MagicMock()
+        mock_proc.poll.side_effect = [None, 0]
+        mock_proc.wait.side_effect = [subprocess.TimeoutExpired("bluetoothctl", 4), 0]
+        mock_popen.return_value = mock_proc
+
+        events = []
+
+        class FakeIpc:
+            is_running = True
+
+            def broadcast(self, env):
+                events.append(env)
+
+        with patch.object(BluetoothService, "list_devices", return_value=[]):
+            res = BluetoothService.scan_async(True, duration=2.0, ipc_server=FakeIpc())
+            self.assertTrue(res["started"])
+            deadline = time.monotonic() + 2.0
+            while not any(e.event == "bluetooth.scan_finished" for e in events) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            mock_proc.terminate.assert_called()
+
 
 if __name__ == "__main__":
     unittest.main()
