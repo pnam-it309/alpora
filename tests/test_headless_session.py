@@ -83,8 +83,21 @@ class TestHeadlessSession(unittest.TestCase):
             self.assertIn('Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")', text, f"Missing Hyprland env guard in {rel}")
 
     @patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-headless-0"})
-    @patch("poly_shell.commands.doctor_cmd.handle_doctor", return_value=0)
-    def test_doctor_headless_execution(self, mock_doctor):
+    @patch("poly_shell.cli.runtime_check", return_value="Quickshell 0.3.2")
+    @patch(
+        "poly_shell.cli.inventory",
+        return_value=[
+            {
+                "name": "Quickshell",
+                "package": "quickshell",
+                "purpose": "Panel",
+                "available": True,
+                "required": True,
+                "tools": {"quickshell": True},
+            }
+        ],
+    )
+    def test_doctor_headless_execution(self, _mock_inventory, _mock_runtime):
         """Ensure doctor diagnostics execute and return clean status under headless sessions."""
         with patch("poly_shell.core.state.Paths.current", return_value=self.paths):
             code = main(["doctor"])

@@ -138,7 +138,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Synchronizing pacman packages (attempt $attempt/3)..."
-            if pacman -Sy --noconfirm --needed --disable-download-timeout python python-pillow nodejs quickshell qt6-declarative; then
+            if pacman -Sy --noconfirm --needed --disable-download-timeout git python python-pillow nodejs quickshell qt6-declarative; then
               break
             fi
             if [[ "$attempt" -eq 3 ]]; then

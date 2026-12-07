@@ -131,17 +131,17 @@ case "$MODE" in
 
         if command -v gpu-screen-recorder >/dev/null 2>&1; then
             if [[ "$WITH_AUDIO" == true ]]; then
-                gpu-screen-recorder -w "$REGION" -f 60 -a default_output -o "$OUTPUT" &
+                gpu-screen-recorder -w "$REGION" -f 60 -a default_output -o "$OUTPUT" </dev/null >/dev/null 2>&1 &
             else
-                gpu-screen-recorder -w "$REGION" -f 60 -o "$OUTPUT" &
+                gpu-screen-recorder -w "$REGION" -f 60 -o "$OUTPUT" </dev/null >/dev/null 2>&1 &
             fi
             echo "$!" > "$PID_FILE"
             notify "Screen Recording" "Started recording region..."
         elif command -v wf-recorder >/dev/null 2>&1; then
             if [[ "$WITH_AUDIO" == true ]]; then
-                wf-recorder --audio -g "$REGION" -f "$OUTPUT" &
+                wf-recorder --audio -g "$REGION" -f "$OUTPUT" </dev/null >/dev/null 2>&1 &
             else
-                wf-recorder -g "$REGION" -f "$OUTPUT" &
+                wf-recorder -g "$REGION" -f "$OUTPUT" </dev/null >/dev/null 2>&1 &
             fi
             echo "$!" > "$PID_FILE"
             notify "Screen Recording" "Started recording with wf-recorder..."
