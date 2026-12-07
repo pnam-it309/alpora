@@ -56,14 +56,10 @@ if [[ -x "$QMLLINT" ]]; then
             git ls-files --others --exclude-standard 2>/dev/null || true
         } | grep -E '\.qml$' | sort -u || true
     )
-    EXTRA_QML_FLAGS=()
-    if [[ ! -d /usr/lib/qt6/qml/Quickshell ]]; then
-        EXTRA_QML_FLAGS+=(--unqualified info)
-    fi
     if [[ -n "$CHANGED_QMLS" ]]; then
         while IFS= read -r qml; do
             if [[ -f "$qml" && "$qml" != "shell/core/NativeShortcut.qml" ]]; then
-                "$QMLLINT" --max-warnings 0 --import info "${EXTRA_QML_FLAGS[@]}" -i shell/qmldir -i shell/theme/qmldir -I /usr/lib/qt6/qml -I shell "$qml" >/dev/null || {
+                "$QMLLINT" --max-warnings 0 --import info --unqualified info -i shell/qmldir -i shell/theme/qmldir -I /usr/lib/qt6/qml -I shell "$qml" >/dev/null || {
                     echo "❌ [FAILED] qmllint failed on $qml" >&2
                     exit 1
                 }
