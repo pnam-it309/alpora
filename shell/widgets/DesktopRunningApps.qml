@@ -43,7 +43,7 @@ DesktopWidgetCard {
         return String(client.class || client.initialClass || client.appId || client.class_name || "application");
     }
     function isAlporaSettings(client: var): bool {
-        const ids = [client.class, client.initialClass, client.appId]
+        const ids = [client.class, client.initialClass, client.appId, client.class_name]
             .map(value => String(value || "")).join(" ").toLocaleLowerCase();
         const title = String(client.title || client.initialTitle || "");
         return ids.includes("poly-shell-settings") || ids.includes("alpora-settings")

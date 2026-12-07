@@ -119,7 +119,7 @@ ShellRoot {
         target: IpcClient
         enabled: !WindowTracker.isHyprland
         function onEventReceived(eventName: string, _eventData: var): void {
-            if (/^compositor\.(sway_output|OutputsChanged|monitor)/.test(eventName)) monitorRefresh.restart();
+            if (/^compositor\.(sway_|OutputsChanged|OutputConfigChanged|monitor)/.test(eventName)) monitorRefresh.restart();
         }
     }
     Timer { id: monitorRefresh; interval: 150; onTriggered: if (!monitorReader.running) monitorReader.running = true }

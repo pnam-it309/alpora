@@ -290,6 +290,16 @@ class TestExtendedFeatures(unittest.TestCase):
         self.assertIn("WindowTracker.close", running_apps)
         self.assertIn("onSocketConnectedChanged", running_apps)
 
+        self.assertIn("workspace: {id: wsId, name: wsName}", window_tracker)
+        self.assertIn("focusedClientTitle", window_tracker)
+        dock_qml = (root_dir / "shell" / "panels" / "Dock.qml").read_text(encoding="utf-8")
+        self.assertIn("modelData.workspace ? modelData.workspace.name", dock_qml)
+        display_state = (root_dir / "shell" / "core" / "DisplayProjectState.qml").read_text(encoding="utf-8")
+        self.assertIn('WindowTracker.compositor === "sway"', display_state)
+        self.assertIn('WindowTracker.compositor === "niri"', display_state)
+        desktop_widgets = (root_dir / "shell" / "widgets" / "DesktopWidgets.qml").read_text(encoding="utf-8")
+        self.assertIn("compositor.clients", desktop_widgets)
+
 
 if __name__ == "__main__":
     unittest.main()

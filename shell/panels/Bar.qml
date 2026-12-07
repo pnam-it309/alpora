@@ -69,7 +69,7 @@ PanelWindow {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.leftMargin: 8
-            text: Session.error ? I18n.tr("bar.error_prefix") + Session.error : (WindowTracker.isHyprland && Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "Poly Shell")
+            text: Session.error ? I18n.tr("bar.error_prefix") + Session.error : (WindowTracker.focusedClientTitle || "Poly Shell")
             color: Session.error ? PolyTheme.Theme.color("#f1aa9b") : Session.muted
             font.family: Session.settings.bar ? Session.settings.bar.fontFamily : "Noto Sans"
             font.pixelSize: Session.settings.bar ? Session.settings.bar.fontSize : 13

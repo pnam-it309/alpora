@@ -21,6 +21,7 @@ def map_niri_event(
     """Normalize Niri JSON event-stream entry and resolve window app_id on focus."""
     data = ev_data if isinstance(ev_data, dict) else {}
     if ev_name == "WindowsChanged":
+        niri_windows.clear()
         for win in data.get("windows") or []:
             if isinstance(win, dict) and win.get("id") is not None:
                 app = str(win.get("app_id") or win.get("title") or "").strip()
@@ -83,6 +84,8 @@ def _stream_sway_events(stop_check: Callable[[], bool] | None = None) -> Generat
                 yield ("window_focus" if change == "focus" else f"window_{change}", app)
             elif "current" in payload and payload.get("current"):
                 yield (f"workspace_{change}", str(payload["current"].get("name", "")))
+            elif change == "unspecified":
+                yield ("sway_output", raw)
             else:
                 yield (f"sway_{change}", raw)
     finally:

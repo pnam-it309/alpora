@@ -65,6 +65,9 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                         "width": logical.get("width", mode.get("width", 1920)),
                         "height": logical.get("height", mode.get("height", 1080)),
                         "refreshRate": float(mode.get("refresh_rate", 60000)) / 1000.0,
+                        "x": int(logical.get("x", 0)),
+                        "y": int(logical.get("y", 0)),
+                        "scale": float(logical.get("scale", 1.0)),
                         "focused": bool(item.get("focused", False)),
                     }
                 )
@@ -123,13 +126,20 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                 return []
             monitors = []
             for item in parsed:
+                if not isinstance(item, dict):
+                    continue
+                rect = item.get("rect") or {}
+                mode = item.get("current_mode") or {}
                 monitors.append(
                     {
                         "id": item.get("id", 0),
                         "name": item.get("name", "Unknown"),
-                        "width": item.get("current_mode", {}).get("width", 1920),
-                        "height": item.get("current_mode", {}).get("height", 1080),
-                        "refreshRate": float(item.get("current_mode", {}).get("refresh", 60000)) / 1000.0,
+                        "width": mode.get("width", rect.get("width", 1920)),
+                        "height": mode.get("height", rect.get("height", 1080)),
+                        "refreshRate": float(mode.get("refresh", 60000)) / 1000.0,
+                        "x": int(rect.get("x", 0)),
+                        "y": int(rect.get("y", 0)),
+                        "scale": float(item.get("scale", 1.0)),
                         "focused": bool(item.get("focused", False)),
                     }
                 )
@@ -233,17 +243,20 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                         current_ws = raw_ws
                 if node.get("type") in ("con", "floating_con") and node.get("name"):
                     ws_id = node.get("workspace_id")
-                    windows.append(
-                        {
-                            "address": str(node.get("id", "")),
-                            "title": node.get("name", ""),
-                            "class_name": node.get("app_id") or node.get("window_properties", {}).get("class", ""),
-                            "workspace_id": ws_id if ws_id is not None else current_ws,
-                            "floating": node.get("type") == "floating_con",
-                            "focused": bool(node.get("focused", False)),
-                            "pid": int(node.get("pid") or 0),
-                        }
-                    )
+                    entry: dict[str, Any] = {
+                        "address": str(node.get("id", "")),
+                        "title": node.get("name", ""),
+                        "class_name": node.get("app_id") or node.get("window_properties", {}).get("class", ""),
+                        "workspace_id": ws_id if ws_id is not None else current_ws,
+                        "floating": node.get("type") == "floating_con",
+                        "focused": bool(node.get("focused", False)),
+                        "pid": int(node.get("pid") or 0),
+                    }
+                    rect = node.get("rect") or {}
+                    if isinstance(rect, dict) and rect.get("width") and rect.get("height"):
+                        entry["at"] = [int(rect.get("x", 0)), int(rect.get("y", 0))]
+                        entry["size"] = [int(rect.get("width", 0)), int(rect.get("height", 0))]
+                    windows.append(entry)
                 for child in node.get("nodes", []) + node.get("floating_nodes", []):
                     if isinstance(child, dict):
                         _walk(child, current_ws)
@@ -280,6 +293,8 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             parsed = json.loads(output)
             if not isinstance(parsed, list):
                 return []
+            if not parsed:
+                return []
             ws_map = cls._niri_workspace_index_map()
             return [
                 {
@@ -304,11 +319,15 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
             "swaymsg": cls._clients_from_sway,
             "niri": cls._clients_from_niri,
         }
+        pinned_niri = bool(os.environ.get("NIRI_SOCKET"))
+        pinned_sway = bool(os.environ.get("SWAYSOCK"))
         for backend in cls._backend_order():
             handler = handlers.get(backend)
             if handler is not None and SafeRunner.is_available(backend):
                 clients = handler()
                 if clients:
+                    return clients
+                if (backend == "niri" and pinned_niri) or (backend == "swaymsg" and pinned_sway):
                     return clients
         return []
 

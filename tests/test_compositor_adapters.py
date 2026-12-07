@@ -271,6 +271,7 @@ class TestCompositorAdapters(unittest.TestCase):
         fake_lines = [
             json.dumps({"change": "focus", "container": {"app_id": "kitty", "name": "Shell"}}) + "\n",
             json.dumps({"change": "focus", "current": {"name": "2"}}) + "\n",
+            json.dumps({"change": "unspecified"}) + "\n",
         ]
         mock_proc = MagicMock()
         mock_proc.stdout = iter(fake_lines)
@@ -283,6 +284,7 @@ class TestCompositorAdapters(unittest.TestCase):
             events = list(GenericWlrootsAdapter.stream_events())
             self.assertEqual(events[0], ("window_focus", "kitty"))
             self.assertEqual(events[1], ("workspace_focus", "2"))
+            self.assertEqual(events[2][0], "sway_output")
 
     def test_stream_events_niri_resolves_app_id_and_handles_unfocus(self):
         import json
@@ -298,6 +300,8 @@ class TestCompositorAdapters(unittest.TestCase):
             json.dumps({"WindowFocusChanged": {"id": 30}}) + "\n",
             json.dumps({"WindowFocusChanged": {"id": None}}) + "\n",
             json.dumps({"WindowClosed": {"id": 20}}) + "\n",
+            json.dumps({"WindowsChanged": {"windows": [{"id": 99, "app_id": "code", "title": "Editor"}]}}) + "\n",
+            json.dumps({"WindowFocusChanged": {"id": 10}}) + "\n",
         ]
         mock_proc = MagicMock()
         mock_proc.stdout = iter(fake_lines)
@@ -320,6 +324,7 @@ class TestCompositorAdapters(unittest.TestCase):
         self.assertEqual(events[4], ("niri_window_focus", "foot"))
         self.assertEqual(events[5], ("niri_window_focus", ""))
         self.assertEqual(events[6], ("WindowClosed", "org.mozilla.firefox"))
+        self.assertEqual(events[8], ("niri_window_focus", ""))
 
     @patch("poly_shell.adapters.base.SafeRunner.run")
     def test_sway_tree_workspace_inheritance_and_niri_workspace_idx_mapping(self, mock_run):
@@ -342,6 +347,7 @@ class TestCompositorAdapters(unittest.TestCase):
                                     "app_id": "foot",
                                     "id": 77,
                                     "pid": 4321,
+                                    "rect": {"x": 20, "y": 50, "width": 800, "height": 600},
                                     "focused": True,
                                 }
                             ],
@@ -360,6 +366,8 @@ class TestCompositorAdapters(unittest.TestCase):
             clients = GenericWlrootsAdapter.get_clients()
             self.assertEqual(clients[0]["workspace_id"], 3)
             self.assertEqual(clients[0]["pid"], 4321)
+            self.assertEqual(clients[0]["at"], [20, 50])
+            self.assertEqual(clients[0]["size"], [800, 600])
 
         def fake_niri(cmd, timeout=3.0, check=False):
             if cmd == ["niri", "msg", "-j", "windows"]:
@@ -397,6 +405,21 @@ class TestCompositorAdapters(unittest.TestCase):
             clients = GenericWlrootsAdapter.get_clients()
             self.assertEqual(clients[0]["workspace_id"], 2)
             self.assertEqual(clients[0]["pid"], 9876)
+
+        # Pinned NIRI_SOCKET with 0 open windows must not fall through to swaymsg
+        calls = []
+
+        def empty_niri(cmd, timeout=3.0, check=False):
+            calls.append(cmd[0])
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="[]", stderr="")
+
+        mock_run.side_effect = empty_niri
+        with (
+            patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "niri", "NIRI_SOCKET": "/tmp/niri.sock"}),
+            patch("poly_shell.adapters.base.SafeRunner.is_available", return_value=True),
+        ):
+            self.assertEqual(GenericWlrootsAdapter.get_clients(), [])
+            self.assertEqual(calls, ["niri"])
 
 
 if __name__ == "__main__":

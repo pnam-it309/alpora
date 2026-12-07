@@ -31,9 +31,13 @@ Scope {
         if (monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen) return false;
         if (OverviewState.opened || Session.quickSettingsOpen) return false;
         const b = bounds(kind);
-        const workspace = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1;
+        const workspace = WindowTracker.isHyprland
+            ? (monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1)
+            : WindowTracker.activeWorkspaceForScreen(modelData ? modelData.name : "");
         return !clients.some(c => {
-            if (!c || !c.mapped || c.hidden || (!c.pinned && (!c.workspace || c.workspace.id !== workspace))) return false;
+            if (!c || c.mapped === false || c.hidden) return false;
+            const cWs = c.workspace ? c.workspace.id : (c.workspace_id || 0);
+            if (!c.pinned && cWs !== workspace) return false;
             if (!c.at || !c.size) return false;
             const x = c.at[0] - root.modelData.x, y = c.at[1] - root.modelData.y;
             const overlapWidth = Math.max(0, Math.min(x + c.size[0], b.x + b.width) - Math.max(x, b.x));
@@ -43,7 +47,13 @@ Scope {
     }
     function refreshClients(): void {
         if (!WindowTracker.isHyprland) {
-            root.clients = [];
+            if (IpcClient.socketConnected) {
+                IpcClient.request("compositor.clients", {}, (res, err) => {
+                    if (!err && Array.isArray(res)) root.clients = res;
+                });
+            } else {
+                root.clients = WindowTracker.compositorClients;
+            }
             return;
         }
         try {
@@ -97,10 +107,15 @@ Scope {
         function onEventReceived(eventName: string, _eventData: var): void {
             if (eventName === "widget.updated" || eventName === "widgets.updated") {
                 root.refreshExternalWidgets();
+            } else if (!WindowTracker.isHyprland && eventName.indexOf("compositor.") === 0) {
+                visibilityRefresh.restart();
             }
         }
         function onSocketConnectedChanged(): void {
-            if (IpcClient.socketConnected) root.refreshExternalWidgets();
+            if (IpcClient.socketConnected) {
+                root.refreshExternalWidgets();
+                if (!WindowTracker.isHyprland) root.refreshClients();
+            }
         }
     }
     Component.onCompleted: {

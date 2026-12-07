@@ -70,7 +70,52 @@ Singleton {
         const internal = monitors.find(m => /^(eDP|LVDS|DSI)/i.test(m.name)) || monitors[0];
         const external = monitors.find(m => m.name !== internal.name) || (monitors.length > 1 ? monitors[1] : null);
 
-        if (!external || !WindowTracker.isHyprland) {
+        if (!external) {
+            closeTimer.restart();
+            return;
+        }
+
+        if (WindowTracker.compositor === "sway") {
+            const intW = Number(internal.width || 1920);
+            if (mode === "internal") {
+                IpcClient.exec(["swaymsg", "output", external.name, "disable"]);
+                IpcClient.exec(["swaymsg", "output", internal.name, "enable", "pos", "0", "0"]);
+            } else if (mode === "mirror") {
+                IpcClient.exec(["swaymsg", "output", internal.name, "enable", "pos", "0", "0"]);
+                IpcClient.exec(["swaymsg", "output", external.name, "enable", "pos", "0", "0"]);
+            } else if (mode === "extend") {
+                IpcClient.exec(["swaymsg", "output", internal.name, "enable", "pos", "0", "0"]);
+                IpcClient.exec(["swaymsg", "output", external.name, "enable", "pos", String(intW), "0"]);
+            } else if (mode === "external") {
+                IpcClient.exec(["swaymsg", "output", internal.name, "disable"]);
+                IpcClient.exec(["swaymsg", "output", external.name, "enable", "pos", "0", "0"]);
+            }
+            closeTimer.restart();
+            return;
+        }
+
+        if (WindowTracker.compositor === "niri") {
+            const intW = Number(internal.width || 1920);
+            if (mode === "internal") {
+                IpcClient.exec(["niri", "msg", "output", external.name, "off"]);
+                IpcClient.exec(["niri", "msg", "output", internal.name, "on"]);
+            } else if (mode === "mirror") {
+                IpcClient.exec(["niri", "msg", "output", internal.name, "on"]);
+                IpcClient.exec(["niri", "msg", "output", external.name, "on"]);
+                IpcClient.exec(["niri", "msg", "output", external.name, "position", "set", "0", "0"]);
+            } else if (mode === "extend") {
+                IpcClient.exec(["niri", "msg", "output", internal.name, "on"]);
+                IpcClient.exec(["niri", "msg", "output", external.name, "on"]);
+                IpcClient.exec(["niri", "msg", "output", external.name, "position", "set", String(intW), "0"]);
+            } else if (mode === "external") {
+                IpcClient.exec(["niri", "msg", "output", internal.name, "off"]);
+                IpcClient.exec(["niri", "msg", "output", external.name, "on"]);
+            }
+            closeTimer.restart();
+            return;
+        }
+
+        if (!WindowTracker.isHyprland) {
             closeTimer.restart();
             return;
         }
@@ -114,7 +159,7 @@ Singleton {
             if (IpcClient.socketConnected) root.refreshMonitors();
         }
         function onEventReceived(eventName: string, _eventData: var): void {
-            if (/^compositor\.(sway_output|OutputsChanged|monitor)/.test(eventName)) root.refreshMonitors();
+            if (/^compositor\.(sway_|OutputsChanged|OutputConfigChanged|monitor)/.test(eventName)) root.refreshMonitors();
         }
     }
 
