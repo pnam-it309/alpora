@@ -52,7 +52,8 @@ jobs:
           echo "Running ShellCheck on installation and helper scripts..."
           shellcheck -x -S warning \
             install/*.sh \
-            scripts/*.sh scripts/check scripts/format scripts/build/build-shaders
+            scripts/*.sh scripts/check scripts/format scripts/pre-push scripts/build/build-shaders \
+            packaging/iso/build-iso.sh
 
       - name: 2. Shell Script Formatting Check (shfmt)
         run: |
@@ -137,10 +138,14 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Synchronizing pacman packages (attempt $attempt/3)..."
-            pacman -Sy --noconfirm --needed --disable-download-timeout python python-pillow nodejs quickshell qt6-declarative && break || {
-              echo "Pacman sync failed. Retrying in 5 seconds..."
-              sleep 5
-            }
+            if pacman -Sy --noconfirm --needed --disable-download-timeout python python-pillow nodejs quickshell qt6-declarative; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              exit 1
+            fi
+            echo "Pacman sync failed. Retrying in 5 seconds..."
+            sleep 5
           done
           su ciuser -s /bin/bash -c 'cd "$GITHUB_WORKSPACE" && ./scripts/check'
 
@@ -162,10 +167,14 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Synchronizing pacman packages (attempt $attempt/3)..."
-            pacman -Sy --noconfirm --needed --disable-download-timeout git python sudo which && break || {
-              echo "Pacman sync failed. Retrying in 5 seconds..."
-              sleep 5
-            }
+            if pacman -Sy --noconfirm --needed --disable-download-timeout git python sudo which; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              exit 1
+            fi
+            echo "Pacman sync failed. Retrying in 5 seconds..."
+            sleep 5
           done
           useradd -m -s /bin/bash archuser
           echo "archuser ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers

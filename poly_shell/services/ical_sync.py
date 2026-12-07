@@ -143,7 +143,7 @@ def export_to_ics(events: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> 
 def import_from_ics(ics_content: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse an RFC 5545 iCalendar string into events and tasks."""
     lines = unfold_ics(ics_content)
-    if not any("BEGIN:VCALENDAR" in l.upper() for l in lines):
+    if not any("BEGIN:VCALENDAR" in line.upper() for line in lines):
         raise ConfigError("Invalid iCalendar file: Missing BEGIN:VCALENDAR")
 
     events: list[dict[str, Any]] = []

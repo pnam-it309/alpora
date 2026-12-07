@@ -174,7 +174,7 @@ class SnapshotService(BaseService):
             return {"success": False, "error": "Không tìm thấy snapshot index"}
 
         lines = index_file.read_text(encoding="utf-8").splitlines()
-        new_lines = [l for l in lines if not l.startswith(f"{snapshot_id}|")]
+        new_lines = [line for line in lines if not line.startswith(f"{snapshot_id}|")]
         index_file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
         return {"success": True, "message": f"Đã xoá snapshot #{snapshot_id}."}
 

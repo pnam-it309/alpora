@@ -97,7 +97,8 @@ def __getattr__(name: str):
     raise AttributeError(f"module 'poly_shell' has no attribute '{name}'")
 
 
-from .core.watchdog import CrashReporter
+# Load after _LazyModule aliases are registered so submodules resolve legacy imports safely.
+CrashReporter = importlib.import_module(".core.watchdog", __name__).CrashReporter
 
 # Automatically install non-invasive telemetry and crash reporting
 CrashReporter.install()

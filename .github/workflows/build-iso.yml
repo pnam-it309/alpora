@@ -64,18 +64,23 @@ jobs:
             -v "/tmp/pacman-pkg-cache:/var/cache/pacman/pkg" \
             -e WORK_DIR="/tmp/archiso-work" \
             -e OUT_DIR="/workspace/packaging/iso/out" \
-            archlinux:base-devel bash -c "
-              echo 'ParallelDownloads = 10' >> /etc/pacman.conf &&
+            archlinux:base-devel bash -c '
+              set -euo pipefail
+              echo "ParallelDownloads = 10" >> /etc/pacman.conf
               for attempt in 1 2 3; do
                 echo "Synchronizing pacman packages (attempt $attempt/3)..."
-                pacman -Sy --noconfirm --needed --disable-download-timeout archiso git python rsync sudo && break || {
-                  echo "Pacman sync failed. Retrying in 5 seconds..."
-                  sleep 5
-                }
-              done &&
-              cd /workspace &&
+                if pacman -Sy --noconfirm --needed --disable-download-timeout archiso git python rsync sudo; then
+                  break
+                fi
+                if [[ "$attempt" -eq 3 ]]; then
+                  exit 1
+                fi
+                echo "Pacman sync failed. Retrying in 5 seconds..."
+                sleep 5
+              done
+              cd /workspace
               ./packaging/iso/build-iso.sh
-            "
+            '
           sudo chown -R $USER:$USER /tmp/pacman-pkg-cache || true
 
       - name: 4. Compute Checksums & List Output

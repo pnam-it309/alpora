@@ -123,7 +123,8 @@ def render(theme, palette, colour=True, width=88):
                 line += ' '
         logo.append(line)
     # 40 cells wide, including borders; values stay bounded even on custom themes.
-    edge = lambda s: text(s, 'border')
+    def edge(value: str) -> str:
+        return text(value, 'border')
     panel = [edge('╭' + '─' * 38 + '╮'),
              edge('│') + text(fit('  A L P O R A', 38), 'accent') + edge('│'),
              edge('│') + text(fit('  A different view.', 38), 'muted') + edge('│'),
