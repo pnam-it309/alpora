@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 import QtQuick.Controls
-import "../theme" as PolyTheme
 
 Button {
     id: root

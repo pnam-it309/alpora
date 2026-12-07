@@ -17,6 +17,11 @@ def lock_date(now=None, locale='ru'):
         months = ('January', 'February', 'March', 'April', 'May', 'June',
                   'July', 'August', 'September', 'October', 'November', 'December')
         return f'{days[now.weekday()]} · {months[now.month - 1]} {now.day}'
+    if locale == 'es':
+        days = ('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo')
+        months = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+                  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre')
+        return f'{days[now.weekday()]} · {now.day} de {months[now.month - 1]}'
     days = ('понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье')
     months = ('января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
               'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря')
@@ -77,7 +82,12 @@ def lock_style(snapshot, paths=None):
         '$lockAmber = rgba(' + palette.get('secondary', '#c09d76')[1:] + 'ff)',
         f'$lockFont = {font}', f'$lockClockFont = {"Outfit SemiBold" if font in ("Inter", "Noto Sans") else f"{font} SemiBold"}',
         f'$lockClockFrame = {clock_frame}',
-        f'$lockTitle = {title} · ' + ('SESSION LOCKED' if snapshot.get('settings', {}).get('locale') == 'en' else ('PHIÊN ĐÃ KHÓA' if snapshot.get('settings', {}).get('locale') == 'vi' else 'СЕАНС ЗАБЛОКИРОВАН')),
+        f'$lockTitle = {title} · ' + (
+            'SESSION LOCKED' if snapshot.get('settings', {}).get('locale') == 'en'
+            else 'PHIÊN ĐÃ KHÓA' if snapshot.get('settings', {}).get('locale') == 'vi'
+            else 'SESIÓN BLOQUEADA' if snapshot.get('settings', {}).get('locale') == 'es'
+            else 'СЕАНС ЗАБЛОКИРОВАН'
+        ),
         f'$lockWallpaper = {image}',
         f'$lockArtPath = {art_path}',
         f'$lockDateCommand = "{ROOT / "bin/poly-shell"}" lock-date',

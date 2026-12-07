@@ -4,7 +4,6 @@
 //@ pragma UseQApplication
 pragma ComponentBehavior: Bound
 import QtQuick
-import "theme" as PolyTheme
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -22,7 +21,6 @@ ShellRoot {
             dismissWriter.running = true;
         }
         welcomeWindow.visible = false;
-        welcomeWindow.close();
         Qt.quit();
     }
 

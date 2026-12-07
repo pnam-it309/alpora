@@ -27,6 +27,9 @@ class LockscreenTests(unittest.TestCase):
     def test_russian_date_does_not_require_installed_locale(self):
         self.assertEqual(lock_date(datetime(2026, 10, 19)), 'понедельник · 19 октября')
         self.assertEqual(lock_date(datetime(2026, 1, 1)), 'четверг · 1 января')
+        self.assertEqual(lock_date(datetime(2026, 10, 19), locale='es'), 'lunes · 19 de octubre')
+        self.snapshot['settings']['locale'] = 'es'
+        self.assertIn('SESIÓN BLOQUEADA', lock_style(self.snapshot))
 
     def test_modes_update_colors_without_changing_theme(self):
         work = lock_style(self.snapshot)

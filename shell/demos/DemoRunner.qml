@@ -9,7 +9,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import "../core"
-import "../theme" as PolyTheme
 import "../controls"
 import "../widgets"
 
