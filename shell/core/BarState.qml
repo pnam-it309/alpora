@@ -87,6 +87,14 @@ Singleton {
     function hideHistory(): void {
         hiddenHistory = hiddenHistory.concat(visibleHistory.map(item => notificationKey(item))).slice(-500);
         historyPreferences.setText(JSON.stringify({ hidden: hiddenHistory }));
+        if (IpcClient.socketConnected) {
+            IpcClient.request("notifications.clear", {}, null);
+        }
+    }
+    function syncNotificationHistory(items: var): void {
+        if (IpcClient.socketConnected && Array.isArray(items) && items.length > 0) {
+            IpcClient.request("notifications.sync", { items: items }, null);
+        }
     }
     function dismissNotification(id: int): void {
         if (!notificationWriter.running && notifications.some(item => item.id === id)) {
@@ -246,9 +254,18 @@ Singleton {
             if (!fcitxReader.running) fcitxReader.running = true;
         }
     }
+    Connections {
+        target: IpcClient
+        function onEventReceived(eventName: string, eventData: var): void {
+            if (eventName === "notifications.updated" && eventData && eventData.action === "clear" && !eventData.app) {
+                root.hiddenHistory = root.hiddenHistory.concat(root.visibleHistory.map(item => root.notificationKey(item))).slice(-500);
+                historyPreferences.setText(JSON.stringify({ hidden: root.hiddenHistory }));
+            }
+        }
+    }
     FileView {
         id: historyPreferences
-        path: (Quickshell.env("POLY_SHELL_STATE") || "").replace(/session\.json$/, "notification-history.json")
+        path: (Quickshell.env("POLY_SHELL_STATE") || "").replace(/session\.json$/, "notification-hidden.json")
         printErrors: false
         onLoaded: {
             try { const data = JSON.parse(text()); if (Array.isArray(data.hidden)) root.hiddenHistory = data.hidden.filter(item => typeof item === "string"); }
@@ -278,6 +295,7 @@ Singleton {
                     const data = JSON.parse(text);
                     if (!Array.isArray(data)) throw new Error("Invalid notification list");
                     root.notifications = data; root.notificationReadError = "";
+                    root.syncNotificationHistory(data);
                 }
                 catch (_) { root.notificationReadError = I18n.tr("bar.error_mako_read"); }
             }
@@ -288,7 +306,13 @@ Singleton {
         id: historyReader
         command: ["makoctl", "history", "-j"]
         stdout: StdioCollector {
-            onStreamFinished: { try { root.history = JSON.parse(text); } catch (_) { root.history = []; } }
+            onStreamFinished: {
+                try {
+                    const parsed = JSON.parse(text);
+                    root.history = Array.isArray(parsed) ? parsed : [];
+                    root.syncNotificationHistory(root.history);
+                } catch (_) { root.history = []; }
+            }
         }
     }
     // Mako emits property changes for notifications and DND. Read on events,

@@ -115,6 +115,39 @@ Device 00:1B:66:AA:BB:CC Keychron K2
         self.assertFalse(BluetoothService.trust("not-a-mac"))
         self.assertFalse(BluetoothService.connect("not-a-mac"))
 
+    @patch("poly_shell.services.bluetooth_service.SafeRunner.is_available", return_value=True)
+    @patch("poly_shell.services.bluetooth_service.subprocess.Popen")
+    def test_scan_async_and_pair_async_do_not_block(self, mock_popen, _mock_avail):
+        mock_proc = MagicMock()
+        mock_proc.poll.return_value = 0
+        mock_proc.wait.return_value = 0
+        mock_popen.return_value = mock_proc
+
+        events = []
+
+        class FakeIpc:
+            is_running = True
+
+            def broadcast(self, env):
+                events.append(env)
+
+        scan_res = BluetoothService.scan_async(True, duration=3.0, ipc_server=FakeIpc())
+        self.assertTrue(scan_res["started"])
+        self.assertTrue(scan_res["scanning"])
+
+        bad_pair = BluetoothService.pair_async("invalid", ipc_server=FakeIpc())
+        self.assertFalse(bad_pair["success"])
+
+        with patch.object(BluetoothService, "pair", return_value={"success": True, "mac": "88:C9:E8:12:34:56"}):
+            pair_res = BluetoothService.pair_async("88:C9:E8:12:34:56", ipc_server=FakeIpc())
+            self.assertTrue(pair_res["success"])
+            self.assertTrue(pair_res["pending"])
+            import time
+            deadline = time.monotonic() + 2.0
+            while not any(e.event == "bluetooth.pair_result" for e in events) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(any(e.event == "bluetooth.pair_result" and e.data["success"] for e in events))
+
 
 if __name__ == "__main__":
     unittest.main()

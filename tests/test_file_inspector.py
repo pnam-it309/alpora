@@ -58,6 +58,28 @@ class FileInspectorTests(unittest.TestCase):
             self.assertTrue(info["is_dir"])
             self.assertEqual(info["item_count"], 3)
             self.assertEqual(info["size_bytes"], 22)
+            self.assertFalse(info["truncated"])
+
+    def test_inspect_rejects_sensitive_paths_and_bounds_walk(self):
+        """Root/proc/traversal must be rejected, and max_depth/max_items must bound walks."""
+        for bad in ("/", "/proc", "/etc/shadow", "/tmp/../etc/passwd"):
+            res = FileInspectorService.inspect(bad)
+            self.assertFalse(res["exists"])
+            self.assertIn("error", res)
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            deep = td_path / "a" / "b" / "c"
+            deep.mkdir(parents=True)
+            (td_path / "top.txt").write_text("1234", encoding="utf-8")
+            (deep / "hidden_by_depth.txt").write_text("999999", encoding="utf-8")
+
+            bounded = FileInspectorService.inspect(str(td_path), max_depth=0)
+            self.assertTrue(bounded["exists"])
+            self.assertEqual(bounded["item_count"], 1)
+
+            outside = FileInspectorService.inspect(str(td_path / "top.txt"), allowed_roots=[td_path / "a"])
+            self.assertFalse(outside["exists"])
 
 
 class PropertiesCommandTests(unittest.TestCase):

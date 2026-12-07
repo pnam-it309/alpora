@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
-import QtQuick.Controls
+import Quickshell
 import QtQuick.Layouts
 import "../theme" as PolyTheme
 
 DesktopWidgetCard {
     id: root
+    property string screenName: ""
     implicitWidth: 380
     implicitHeight: 200
 
@@ -26,8 +27,8 @@ DesktopWidgetCard {
 
             Icon {
                 name: "calendar"
-                width: 20
-                height: 20
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
                 color: Session.accent
             }
 
@@ -52,8 +53,8 @@ DesktopWidgetCard {
 
             // Quick add / view button
             Rectangle {
-                width: 24
-                height: 24
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 24
                 radius: 12
                 color: Glass.tint(Session.surface, 0.6)
                 border.width: 1
@@ -62,7 +63,10 @@ DesktopWidgetCard {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: BarState.toggle("calendar", "")
+                    onClicked: {
+                        const targetScreen = root.screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "");
+                        if (targetScreen) BarState.toggle("calendar", targetScreen);
+                    }
                 }
 
                 Icon {
@@ -77,7 +81,7 @@ DesktopWidgetCard {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Glass.tint(Session.accent, 0.18)
         }
 
@@ -106,8 +110,8 @@ DesktopWidgetCard {
 
                     // Checkbox
                     Rectangle {
-                        width: 16
-                        height: 16
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
                         radius: 4
                         color: taskRow.modelData.done ? Session.accent : "transparent"
                         border.width: 1.2

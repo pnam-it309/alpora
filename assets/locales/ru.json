@@ -1081,6 +1081,7 @@
   "day.caldav_username": "Имя пользователя",
   "day.caldav_password": "Пароль (в связке ключей)",
   "day.caldav_saved": "Учётные данные CalDAV сохранены",
+  "day.caldav_allow_insecure_http": "Разрешить незашифрованный HTTP (только локально)",
   "day.wellbeing_today": "Экранное время сегодня: {minutes} мин",
   "gamemode.auto_label": "Авто Game Mode (отслеживание игр)",
   "gamemode.hud_label": "Компактный оверлей Gaming HUD",

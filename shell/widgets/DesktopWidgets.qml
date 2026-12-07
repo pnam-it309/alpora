@@ -55,6 +55,14 @@ Scope {
         if (!clientReader.running) clientReader.running = true;
     }
     function refreshExternalWidgets(): void {
+        if (IpcClient.socketConnected) {
+            IpcClient.request("widget.list", {}, (res, err) => {
+                if (!err && Array.isArray(res)) {
+                    root.externalWidgets = res.filter(w => w && w.valid && w.enabled !== false);
+                }
+            });
+            return;
+        }
         if (!externalReader.running) externalReader.running = true;
     }
     // Query only after compositor events, never on an animation-frame timer.
@@ -84,10 +92,16 @@ Scope {
             }
         }
     }
-    FileView {
-        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poly-shell/widgets"
-        watchChanges: true; printErrors: false
-        onFileChanged: root.refreshExternalWidgets()
+    Connections {
+        target: IpcClient
+        function onEventReceived(eventName: string, _eventData: var): void {
+            if (eventName === "widget.updated" || eventName === "widgets.updated") {
+                root.refreshExternalWidgets();
+            }
+        }
+        function onSocketConnectedChanged(): void {
+            if (IpcClient.socketConnected) root.refreshExternalWidgets();
+        }
     }
     Component.onCompleted: {
         root.refreshClients();
@@ -149,7 +163,7 @@ Scope {
             }
             Component {
                 id: dayComponent
-                Item { DesktopDayGlance { width: 380; height: 200; scale: card.box.width / width; transformOrigin: Item.TopLeft; motionActive: card.visible && root.exposed(card.modelData) } }
+                Item { DesktopDayGlance { width: 380; height: 200; scale: card.box.width / width; transformOrigin: Item.TopLeft; motionActive: card.visible && root.exposed(card.modelData); screenName: root.modelData ? root.modelData.name : "" } }
             }
             Component {
                 id: notificationsComponent
@@ -184,15 +198,18 @@ Scope {
             mask: Region { item: extLoader }
             Loader {
                 id: extLoader
+                readonly property string entryFilePath: extCard.modelData ? (extCard.modelData.entry_path || (extCard.modelData.path ? (extCard.modelData.path + "/" + (extCard.modelData.entry || "Main.qml")) : "")) : ""
                 x: Math.min(8, extCard.box.x)
                 y: Math.min(8, extCard.box.y)
                 width: extCard.box.width
                 height: extCard.box.height
                 active: extCard.visible
-                source: modelData ? (modelData.entry_path || (modelData.path ? (modelData.path + "/" + (modelData.entry || "Main.qml")) : "")) : ""
+                source: entryFilePath ? ("file://" + encodeURI(entryFilePath).replace(/#/g, "%23").replace(/\?/g, "%3F")) : ""
                 onLoaded: {
                     if (item) {
                         try {
+                            if ("shellSession" in item) item.shellSession = Session;
+                            if ("shellGlass" in item) item.shellGlass = Glass;
                             item.width = Qt.binding(function() { return extLoader.width; });
                             item.height = Qt.binding(function() { return extLoader.height; });
                         } catch (_) {}

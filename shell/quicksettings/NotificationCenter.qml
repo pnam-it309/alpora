@@ -34,23 +34,22 @@ ColumnLayout {
     function refresh(): void {
         if (IpcClient.socketConnected) {
             IpcClient.request("notifications.list", { query: root.searchQuery }, (res, err) => {
-                if (!err && res && res.notifications && res.notifications.length > 0) {
+                if (!err && res && Array.isArray(res.notifications)) {
                     root.historyItems = res.notifications;
                     if (res.summary) {
                         root.summary = res.summary;
                         root.appList = res.summary.apps || [];
                     }
-                } else if (!root.searchQuery && BarState.visibleHistory && BarState.visibleHistory.length > 0) {
+                } else if (!root.searchQuery && BarState.visibleHistory) {
                     root.historyItems = BarState.visibleHistory;
                     root.groupFallbackItems(BarState.visibleHistory);
-                    return;
                 }
             });
             IpcClient.request("notifications.grouped", {}, (res, err) => {
-                if (!err && res && res.groups && Object.keys(res.groups).length > 0) {
+                if (!err && res && res.groups && typeof res.groups === "object") {
                     root.groupedItems = res.groups;
                     root.updateDisplayGroups();
-                } else if (BarState.visibleHistory && BarState.visibleHistory.length > 0) {
+                } else if (BarState.visibleHistory) {
                     root.groupFallbackItems(BarState.visibleHistory);
                 }
             });
@@ -102,7 +101,10 @@ ColumnLayout {
 
     function clearAll(): void {
         if (IpcClient.socketConnected) {
-            IpcClient.request("notifications.clear", {}, (_res, _err) => { root.refresh(); });
+            IpcClient.request("notifications.clear", {}, (_res, _err) => {
+                BarState.hideHistory();
+                root.refresh();
+            });
         } else {
             BarState.hideHistory();
             root.refresh();

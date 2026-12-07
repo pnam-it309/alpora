@@ -27,11 +27,11 @@ class TestRicePackage(unittest.TestCase):
         self.paths.state.mkdir(parents=True, exist_ok=True)
         self.paths.runtime.mkdir(parents=True, exist_ok=True)
 
-        # Seed theme and wallpaper
+        # Seed theme and canonical wallpaper.json
         (self.paths.config / "theme.json").write_text(json.dumps({"theme": "nord"}), encoding="utf-8")
         fake_wp = self.root / "sample-wallpaper.png"
         fake_wp.write_bytes(b"FAKE_PNG_BYTES")
-        (self.paths.state / "wallpaper.json").write_text(json.dumps({"path": str(fake_wp)}), encoding="utf-8")
+        (self.paths.config / "wallpaper.json").write_text(json.dumps({"image": str(fake_wp)}), encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -79,9 +79,25 @@ class TestRicePackage(unittest.TestCase):
             apply_res = import_rice(target_paths, out_file, apply=True)
             self.assertEqual(apply_res["status"], "applied")
             self.assertTrue((target_paths.config / "theme.json").exists())
-            self.assertTrue((target_paths.state / "wallpaper.json").exists())
+            self.assertTrue((target_paths.config / "appearance.json").exists())
+            wp_cfg = target_paths.config / "wallpaper.json"
+            self.assertTrue(wp_cfg.exists())
+            wp_data = json.loads(wp_cfg.read_text(encoding="utf-8"))
+            self.assertIn("image", wp_data)
+            self.assertTrue(Path(wp_data["image"]).is_file())
         finally:
             target_tmp.cleanup()
+
+    def test_export_rice_legacy_state_wallpaper_fallback(self):
+        (self.paths.config / "wallpaper.json").unlink()
+        legacy_wp = self.root / "legacy.png"
+        legacy_wp.write_bytes(b"LEGACY_PNG")
+        (self.paths.state / "wallpaper.json").write_text(json.dumps({"path": str(legacy_wp)}), encoding="utf-8")
+        out_file = self.root / "legacy-rice.alpora-rice"
+        export_rice(self.paths, out_file, name="Legacy")
+        manifest = inspect_rice(out_file)
+        self.assertTrue(manifest["has_wallpaper"])
+        self.assertEqual(manifest["wallpaper_file"], "wallpaper.png")
 
     def test_handle_rice_cli(self):
         out_file = self.root / "cli-rice.alpora-rice"

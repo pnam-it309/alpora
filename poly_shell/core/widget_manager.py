@@ -34,10 +34,10 @@ class WidgetManager:
         system_dirs: list[Path] | None = None,
     ):
         if user_dir is not None:
-            self.user_dir = Path(user_dir)
+            self.user_dir = Path(user_dir).expanduser()
         else:
             xdg_config = os.environ.get("XDG_CONFIG_HOME")
-            base = Path(xdg_config) if xdg_config else (Path.home() / ".config")
+            base = Path(xdg_config).expanduser() if xdg_config else (Path.home() / ".config")
             self.user_dir = base / "poly-shell" / "widgets"
 
         if system_dirs is not None:
@@ -235,12 +235,15 @@ import QtQuick.Layouts
 
 Rectangle {{
     id: root
+    property var shellSession: null
+    property var shellGlass: null
+    SystemPalette {{ id: sysPalette; colorGroup: SystemPalette.Active }}
     implicitWidth: 320
     implicitHeight: 180
-    radius: (typeof Session !== "undefined" && Session.visual) ? Session.visual.widgetRadius : 16
-    color: (typeof Glass !== "undefined") ? Glass.materialTop(0.85) : "#202020"
-    border.width: (typeof Session !== "undefined" && Session.visual) ? Session.visual.widgetBorder : 1
-    border.color: (typeof Glass !== "undefined" && typeof Session !== "undefined") ? Glass.tint(Session.foreground, 0.22) : "#404040"
+    radius: (root.shellSession && root.shellSession.visual) ? root.shellSession.visual.widgetRadius : 16
+    color: root.shellGlass ? root.shellGlass.materialTop(0.85) : sysPalette.window
+    border.width: (root.shellSession && root.shellSession.visual) ? root.shellSession.visual.widgetBorder : 1
+    border.color: (root.shellGlass && root.shellSession) ? root.shellGlass.tint(root.shellSession.foreground, 0.22) : sysPalette.mid
 
     ColumnLayout {{
         anchors.fill: parent
@@ -253,8 +256,8 @@ Rectangle {{
 
             Text {{
                 text: {qml_display_name}
-                color: (typeof Session !== "undefined") ? Session.foreground : "#ffffff"
-                font.family: (typeof Session !== "undefined") ? Session.fontFamily : "sans-serif"
+                color: root.shellSession ? root.shellSession.foreground : sysPalette.windowText
+                font.family: root.shellSession ? root.shellSession.fontFamily : "sans-serif"
                 font.pixelSize: 14
                 font.bold: true
                 Layout.fillWidth: true
@@ -263,8 +266,8 @@ Rectangle {{
 
             Text {{
                 text: "v1.0"
-                color: (typeof Session !== "undefined") ? Session.muted : "#888888"
-                font.family: (typeof Session !== "undefined") ? Session.fontFamily : "sans-serif"
+                color: root.shellSession ? root.shellSession.muted : sysPalette.placeholderText
+                font.family: root.shellSession ? root.shellSession.fontFamily : "sans-serif"
                 font.pixelSize: 10
             }}
         }}
@@ -272,13 +275,13 @@ Rectangle {{
         Rectangle {{
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: (typeof Glass !== "undefined" && typeof Session !== "undefined") ? Glass.tint(Session.foreground, 0.1) : "#303030"
+            color: (root.shellGlass && root.shellSession) ? root.shellGlass.tint(root.shellSession.foreground, 0.1) : sysPalette.mid
         }}
 
         Text {{
             text: "ALPORA Desktop Widget SDK"
-            color: (typeof Session !== "undefined") ? Session.muted : "#aaaaaa"
-            font.family: (typeof Session !== "undefined") ? Session.fontFamily : "sans-serif"
+            color: root.shellSession ? root.shellSession.muted : sysPalette.placeholderText
+            font.family: root.shellSession ? root.shellSession.fontFamily : "sans-serif"
             font.pixelSize: 12
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
@@ -297,7 +300,7 @@ Rectangle {{
         self, source: Path | str, target_dir: Path | None = None, force: bool = False
     ) -> dict[str, Any]:
         """Install a widget from directory or zip archive into the user widgets directory."""
-        source_path = Path(source).resolve()
+        source_path = Path(source).expanduser().resolve()
         if not source_path.exists():
             raise FileNotFoundError(f"Source widget path does not exist: {source_path}")
 

@@ -120,6 +120,25 @@ class WidgetManagerTests(unittest.TestCase):
         qml = (created / "Main.qml").read_text(encoding="utf-8")
         # JSON string literal keeps embedded quotes escaped inside Text.text
         self.assertIn(r'text: "Clock\"; Component.onCompleted: Qt.quit(); //"', qml)
+        # Theme-neutral template uses shellSession/shellGlass + SystemPalette without hardcoded hex colors
+        self.assertIn("shellSession", qml)
+        self.assertIn("shellGlass", qml)
+        self.assertIn("SystemPalette", qml)
+        self.assertNotIn("#202020", qml)
+        self.assertNotIn("#ffffff", qml)
+
+    def test_install_widget_expands_tilde_path(self):
+        src_dir = self.base / "tilde_src" / "tilde-widget"
+        src_dir.mkdir(parents=True)
+        (src_dir / "widget.json").write_text(
+            json.dumps({"id": "tilde-widget", "name": "Tilde Widget", "entry": "Main.qml"}),
+            encoding="utf-8",
+        )
+        (src_dir / "Main.qml").write_text("// tilde", encoding="utf-8")
+        with patch.dict("os.environ", {"HOME": str(self.base)}):
+            installed = self.manager.install_widget("~/tilde_src/tilde-widget")
+        self.assertEqual(installed["id"], "tilde-widget")
+        self.assertTrue((self.user_dir / "tilde-widget" / "widget.json").is_file())
 
     def test_zip_install_rejects_symlink_and_oversized_archive(self):
         symlink_zip = self.base / "symlink.zip"

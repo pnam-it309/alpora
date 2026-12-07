@@ -3,15 +3,21 @@ from __future__ import annotations
 
 import logging
 import re
+import subprocess
+import threading
 from typing import Any
 
 from ..adapters.base import SafeRunner
+from ..contracts.base import ShellEventEnvelope
 
 logger = logging.getLogger(__name__)
 
 
 class BluetoothService:
     """Encapsulates bluetoothctl operations for discovery, pairing, and connections."""
+
+    _scan_lock = threading.Lock()
+    _scan_proc: subprocess.Popen[str] | None = None
 
     @classmethod
     def get_status(cls) -> dict[str, Any]:
@@ -66,6 +72,102 @@ class BluetoothService:
         action = "on" if enable else "off"
         proc = SafeRunner.run(["bluetoothctl", "--timeout", "3", "scan", action], timeout=3.0)
         return proc.returncode == 0
+
+    @classmethod
+    def scan_async(
+        cls,
+        enable: bool = True,
+        duration: float = 8.0,
+        ipc_server: Any = None,
+    ) -> dict[str, Any]:
+        """Start or stop Bluetooth discovery without blocking the IPC worker thread."""
+        if not SafeRunner.is_available("bluetoothctl"):
+            return {"scanning": False, "started": False, "error": "bluetoothctl not available"}
+
+        with cls._scan_lock:
+            if cls._scan_proc is not None and cls._scan_proc.poll() is None:
+                try:
+                    cls._scan_proc.terminate()
+                    cls._scan_proc.wait(timeout=1.0)
+                except Exception:
+                    try:
+                        cls._scan_proc.kill()
+                    except Exception:
+                        pass
+                cls._scan_proc = None
+
+        if not enable:
+            threading.Thread(
+                target=lambda: SafeRunner.run(["bluetoothctl", "--timeout", "2", "scan", "off"], timeout=2.5),
+                name="Bluetooth-Scan-Off",
+                daemon=True,
+            ).start()
+            return {"scanning": False, "started": True}
+
+        bounded_sec = max(2, min(15, int(duration)))
+
+        def _run_scan() -> None:
+            try:
+                proc = subprocess.Popen(
+                    ["bluetoothctl", "--timeout", str(bounded_sec), "scan", "on"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                )
+                with cls._scan_lock:
+                    cls._scan_proc = proc
+                proc.wait(timeout=bounded_sec + 2)
+            except Exception as exc:
+                logger.debug("Async bluetooth scan ended: %s", exc)
+            finally:
+                with cls._scan_lock:
+                    cls._scan_proc = None
+            if ipc_server and getattr(ipc_server, "is_running", False):
+                try:
+                    ipc_server.broadcast(
+                        ShellEventEnvelope(
+                            domain="bluetooth",
+                            event="bluetooth.scan_finished",
+                            data={"devices": cls.list_devices()},
+                        )
+                    )
+                except Exception:
+                    pass
+
+        threading.Thread(target=_run_scan, name="Bluetooth-Scan", daemon=True).start()
+        return {"scanning": True, "started": True}
+
+    @classmethod
+    def pair_async(
+        cls,
+        mac: str,
+        pin: str | None = None,
+        ipc_server: Any = None,
+    ) -> dict[str, Any]:
+        """Pair with target device asynchronously when IPC server is active."""
+        clean_mac = mac.strip()
+        if not cls._is_valid_mac(clean_mac):
+            return {"success": False, "error": "Invalid Bluetooth MAC address", "mac": mac}
+        if not SafeRunner.is_available("bluetoothctl"):
+            return {"success": False, "error": "bluetoothctl not available", "mac": clean_mac}
+        if not ipc_server or not getattr(ipc_server, "is_running", False):
+            return cls.pair(clean_mac, pin)
+
+        def _run_pair() -> None:
+            result = cls.pair(clean_mac, pin)
+            try:
+                ipc_server.broadcast(
+                    ShellEventEnvelope(
+                        domain="bluetooth",
+                        event="bluetooth.pair_result",
+                        data=result,
+                    )
+                )
+            except Exception as exc:
+                logger.debug("Failed broadcasting bluetooth.pair_result: %s", exc)
+
+        threading.Thread(target=_run_pair, name=f"Bluetooth-Pair-{clean_mac}", daemon=True).start()
+        return {"success": True, "pending": True, "mac": clean_mac}
 
     @staticmethod
     def _is_valid_mac(mac: str) -> bool:

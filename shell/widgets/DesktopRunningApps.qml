@@ -25,9 +25,9 @@ DesktopWidgetCard {
     property bool socketTerminating: false
     readonly property bool terminatorRunning: terminator.running || socketTerminating
     readonly property bool expanded: RunningAppsState.expanded
-    readonly property var windows: clients.filter(client => client && client.address && client.mapped
-        && !client.hidden && Number(client.pid) > 1
-        && (client.class || client.initialClass || client.appId || client.title || client.initialTitle))
+    readonly property var windows: clients.filter(client => client && client.address && client.mapped !== false
+        && !client.hidden && (!WindowTracker.isHyprland || Number(client.pid) > 1)
+        && (client.class || client.initialClass || client.appId || client.class_name || client.title || client.initialTitle))
     readonly property var apps: buildApps()
     readonly property var filteredProcesses: processes.filter(proc => {
         const q = processQuery.trim().toLocaleLowerCase();
@@ -87,7 +87,7 @@ DesktopWidgetCard {
         return item ? (item[lang] || item.en) : key;
     }
     function appIdentity(client: var): string {
-        return String(client.class || client.initialClass || client.appId || "application");
+        return String(client.class || client.initialClass || client.appId || client.class_name || "application");
     }
     function isAlporaSettings(client: var): bool {
         const ids = [client.class, client.initialClass, client.appId]
@@ -187,7 +187,13 @@ DesktopWidgetCard {
     }
     function refresh(): void {
         if (!WindowTracker.isHyprland) {
-            root.clients = []; root.refreshProcesses(); return;
+            if (IpcClient.socketConnected) {
+                IpcClient.request("compositor.clients", {}, (res, err) => {
+                    if (!err && Array.isArray(res)) root.clients = res;
+                    root.refreshProcesses();
+                });
+            } else { root.refreshProcesses(); }
+            return;
         }
         if (Hyprland.toplevels && Hyprland.toplevels.values && Hyprland.toplevels.values.length > 0) {
             root.clients = Hyprland.toplevels.values.map(t => t.lastIpcObject).filter(c => !!c);
@@ -333,15 +339,11 @@ DesktopWidgetCard {
     Component.onCompleted: refreshDebounce.start()
 
     ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 13
-        spacing: 8
+        anchors.fill: parent; anchors.margins: 13; spacing: 8
         RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
+            Layout.fillWidth: true; spacing: 8
             Rectangle {
-                Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 9
-                color: Glass.tint(Session.accent, 0.16)
+                Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 9; color: Glass.tint(Session.accent, 0.16)
                 Icon { anchors.centerIn: parent; name: "monitor"; width: 19; height: 19 }
             }
             ColumnLayout {
@@ -349,16 +351,8 @@ DesktopWidgetCard {
                 Text { text: root.tr("title"); color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
                 Text { text: root.countLabel(); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 10; elide: Text.ElideRight }
             }
-            ToolButton {
-                text: reader.running || processReader.running ? "…" : "↻"
-                Accessible.name: root.tr("refresh")
-                onClicked: { root.refresh(); root.refreshProcesses(); }
-            }
-            ToolButton {
-                text: root.expanded ? "▴" : "↗"
-                Accessible.name: root.expanded ? root.tr("collapse") : root.tr("details")
-                onClicked: root.toggleExpanded()
-            }
+            ToolButton { text: clientReader.running || processReader.running ? "…" : "↻"; Accessible.name: root.tr("refresh"); onClicked: { root.refresh(); root.refreshProcesses(); } }
+            ToolButton { text: root.expanded ? "▴" : "↗"; Accessible.name: root.expanded ? root.tr("collapse") : root.tr("details"); onClicked: root.toggleExpanded() }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Session.accent; opacity: 0.18 }
         Text {
@@ -374,27 +368,26 @@ DesktopWidgetCard {
             Repeater {
                 model: root.apps.slice(0, 4)
                 delegate: Rectangle {
+                    id: compactAppRow
                     required property var modelData
                     Layout.fillWidth: true; Layout.preferredHeight: 49; radius: 8
-                    color: Glass.tint(Session.surface, 0.68)
-                    border.width: 1; border.color: Glass.tint(Session.accent, 0.12)
+                    color: Glass.tint(Session.surface, 0.68); border.width: 1; border.color: Glass.tint(Session.accent, 0.12)
                     RowLayout {
                         anchors.fill: parent; anchors.margins: 8; spacing: 8
                         Icon { name: "app-window"; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: 1
-                            Text { text: modelData.name; color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 11; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Text { text: root.windowTitle(modelData.windows[0]); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Text { text: compactAppRow.modelData.name; color: Session.foreground; font.family: Session.fontFamily; font.pixelSize: 11; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Text { text: root.windowTitle(compactAppRow.modelData.windows[0]); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
                         }
-                        Text { text: String(modelData.windows.length) + "×"; color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 10 }
+                        Text { text: String(compactAppRow.modelData.windows.length) + "×"; color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 10 }
                         ToolButton {
                             Layout.preferredWidth: 28; Layout.preferredHeight: 28
-                            text: root.compactActionText(modelData)
-                            Accessible.name: root.compactActionLabel(modelData)
-                            ToolTip.visible: hovered
-                            ToolTip.text: root.compactActionLabel(modelData)
-                            enabled: root.compactActionEnabled(modelData)
-                            onClicked: root.compactAppAction(modelData)
+                            text: root.compactActionText(compactAppRow.modelData)
+                            Accessible.name: root.compactActionLabel(compactAppRow.modelData)
+                            ToolTip.visible: hovered; ToolTip.text: root.compactActionLabel(compactAppRow.modelData)
+                            enabled: root.compactActionEnabled(compactAppRow.modelData)
+                            onClicked: root.compactAppAction(compactAppRow.modelData)
                         }
                     }
                 }

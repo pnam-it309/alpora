@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme" as PolyTheme
 
@@ -25,8 +24,8 @@ DesktopWidgetCard {
 
             Icon {
                 name: BarState.dnd ? "bell-muted" : "bell"
-                width: 16
-                height: 16
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
                 color: BarState.dnd ? Session.muted : Session.accent
             }
 
@@ -40,7 +39,7 @@ DesktopWidgetCard {
 
             Rectangle {
                 visible: root.hasItems
-                width: 18; height: 16; radius: 8
+                Layout.preferredWidth: 18; Layout.preferredHeight: 16; radius: 8
                 color: Session.accent
                 Text {
                     anchors.centerIn: parent
@@ -55,7 +54,7 @@ DesktopWidgetCard {
 
             // DND Quick Toggle
             Rectangle {
-                width: 54; height: 22; radius: 11
+                Layout.preferredWidth: 54; Layout.preferredHeight: 22; radius: 11
                 color: BarState.dnd ? Glass.tint(Session.accent, 0.45) : Glass.tint(Session.surface, 0.6)
                 border.width: 1
                 border.color: BarState.dnd ? Session.accent : Glass.tint(Session.foreground, 0.12)
@@ -79,7 +78,7 @@ DesktopWidgetCard {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Glass.tint(Session.accent, 0.15)
         }
 
@@ -97,6 +96,7 @@ DesktopWidgetCard {
                 Repeater {
                     model: root.notifications.slice(0, 1)
                     Rectangle {
+                        id: notifCard
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -116,7 +116,7 @@ DesktopWidgetCard {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: modelData.appName || modelData.summary || "Notification"
+                                    text: notifCard.modelData.app_name || notifCard.modelData.appName || notifCard.modelData.summary || "Notification"
                                     color: Session.foreground
                                     font.family: Session.fontFamily
                                     font.pixelSize: 11
@@ -126,7 +126,7 @@ DesktopWidgetCard {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: modelData.body || modelData.summary || ""
+                                    text: notifCard.modelData.body || notifCard.modelData.summary || ""
                                     color: Session.muted
                                     font.family: Session.fontFamily
                                     font.pixelSize: 10
@@ -136,14 +136,14 @@ DesktopWidgetCard {
 
                             // Dismiss button
                             Rectangle {
-                                width: 22; height: 22; radius: 11
+                                Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 11
                                 color: Glass.tint(Session.surface, 0.6)
                                 border.width: 1; border.color: Glass.tint(Session.foreground, 0.1)
 
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: BarState.dismissNotification(modelData.id)
+                                    onClicked: BarState.dismissNotification(notifCard.modelData.id)
                                 }
 
                                 Icon {

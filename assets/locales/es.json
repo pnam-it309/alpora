@@ -1081,6 +1081,7 @@
   "day.caldav_username": "Usuario",
   "day.caldav_password": "Contraseña (en keyring)",
   "day.caldav_saved": "Credenciales CalDAV guardadas",
+  "day.caldav_allow_insecure_http": "Permitir HTTP inseguro (solo servidores locales)",
   "day.wellbeing_today": "Tiempo de pantalla hoy: {minutes} min",
   "gamemode.auto_label": "Modo Juego automático (procesos)",
   "gamemode.hud_label": "Superposición Gaming HUD compacta",

@@ -7,7 +7,7 @@ import Quickshell.Io
 Singleton {
     id: root
     property var data: ({events: [], tasks: [], note: "", timer: {duration: 1500, remaining: 1500, endsAt: 0}})
-    property var caldavStatus: ({configured: false, url: "", username: ""})
+    property var caldavStatus: ({configured: false, url: "", username: "", allow_insecure_http: false})
     property var wellbeingSummary: ({date: "", total_seconds: 0, total_minutes: 0, apps: []})
     property string error: ""
     property bool loaded: false
@@ -31,14 +31,25 @@ Singleton {
         });
     }
 
-    function saveCaldavConfig(url: string, username: string, password: string): void {
-        IpcClient.request("caldav.save", { url: url, username: username, password: password }, (res, err) => {
-            if (err || !res || !res.success) {
-                root.error = err || I18n.tr("day.error_read");
+    function saveCaldavConfig(url: string, username: string, password: string, allowInsecureHttp: bool, callback: var): void {
+        const allowHttp = !!allowInsecureHttp;
+        IpcClient.request("caldav.save", { url: url, username: username, password: password, allow_insecure_http: allowHttp }, (res, err) => {
+            const ok = !err && !!res && !!res.success;
+            const errMsg = ok ? "" : (err || (res && res.error) || I18n.tr("day.error_read"));
+            if (!ok) {
+                root.error = errMsg;
             } else {
                 root.error = "";
-                root.caldavStatus = { configured: true, url: res.url || url, username: res.username || username };
+                root.caldavStatus = {
+                    configured: true,
+                    url: res.url || url,
+                    username: res.username || username,
+                    allow_insecure_http: allowHttp
+                };
                 root.saved("caldav-save");
+            }
+            if (typeof callback === "function") {
+                callback(res, errMsg);
             }
         });
     }

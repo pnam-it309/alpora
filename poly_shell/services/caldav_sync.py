@@ -106,17 +106,18 @@ def get_caldav_status(paths: Any) -> dict[str, Any]:
     """Return non-secret CalDAV configuration summary for settings UI."""
     cfg_path = paths.config / "caldav.json"
     if not cfg_path.exists():
-        return {"configured": False, "url": "", "username": ""}
+        return {"configured": False, "url": "", "username": "", "allow_insecure_http": False}
     try:
         raw = read_object(cfg_path)
     except Exception:
-        return {"configured": False, "url": "", "username": ""}
+        return {"configured": False, "url": "", "username": "", "allow_insecure_http": False}
     url = str(raw.get("url") or "").strip()
     username = str(raw.get("username") or "").strip()
     return {
         "configured": bool(url),
         "url": url,
         "username": username,
+        "allow_insecure_http": bool(raw.get("allow_insecure_http") is True),
     }
 
 

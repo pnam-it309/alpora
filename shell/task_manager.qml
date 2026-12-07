@@ -49,8 +49,8 @@ ShellRoot {
         if (tabName === "processes") root.processesData = parsed;
         else if (tabName === "performance") {
             root.performanceData = parsed;
-            const cpuVal = (parsed.cpu && parsed.cpu.percent) ? parsed.cpu.percent : 0;
-            const memVal = (parsed.memory && parsed.memory.percent) ? parsed.memory.percent : 0;
+            const cpuVal = parsed.cpu_percent ?? (parsed.cpu && parsed.cpu.percent) ?? 0;
+            const memVal = parsed.memory_percent ?? (parsed.memory && parsed.memory.percent) ?? 0;
             const nextCpu = root.cpuHistory.slice(-29);
             nextCpu.push(cpuVal);
             root.cpuHistory = nextCpu;
@@ -209,24 +209,25 @@ ShellRoot {
                                     {key: "services", label: I18n.tr("tasks.tab_services")}
                                 ]
                                 delegate: Rectangle {
+                                    id: tabItem
                                     required property var modelData
                                     width: tabText.implicitWidth + 24; height: 34
                                     radius: 7
-                                    color: root.activeTab === modelData.key ? Glass.tint(Session.accent, 0.20) : tabMouse.containsMouse ? Glass.tint(Session.accent, 0.08) : "transparent"
-                                    border.width: root.activeTab === modelData.key ? 1 : 0
+                                    color: root.activeTab === tabItem.modelData.key ? Glass.tint(Session.accent, 0.20) : tabMouse.containsMouse ? Glass.tint(Session.accent, 0.08) : "transparent"
+                                    border.width: root.activeTab === tabItem.modelData.key ? 1 : 0
                                     border.color: Glass.tint(Session.accent, 0.4)
 
                                     Text {
                                         id: tabText
                                         anchors.centerIn: parent
-                                        text: parent.modelData.label
-                                        color: root.activeTab === parent.modelData.key ? Session.accent : Session.muted
-                                        font.family: Session.fontFamily; font.pixelSize: 12; font.weight: root.activeTab === parent.modelData.key ? Font.Medium : Font.Normal
+                                        text: tabItem.modelData.label
+                                        color: root.activeTab === tabItem.modelData.key ? Session.accent : Session.muted
+                                        font.family: Session.fontFamily; font.pixelSize: 12; font.weight: root.activeTab === tabItem.modelData.key ? Font.Medium : Font.Normal
                                     }
                                     MouseArea {
                                         id: tabMouse
                                         anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { root.activeTab = parent.modelData.key; root.fetchCurrentTab(); }
+                                        onClicked: { root.activeTab = tabItem.modelData.key; root.fetchCurrentTab(); }
                                     }
                                 }
                             }
@@ -240,7 +241,7 @@ ShellRoot {
 
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 4; spacing: 6
-                                Icon { name: "search"; width: 14; height: 14; color: Session.muted }
+                                Icon { name: "search"; Layout.preferredWidth: 14; Layout.preferredHeight: 14; color: Session.muted }
                                 TextInput {
                                     id: searchInput
                                     Layout.fillWidth: true
@@ -289,22 +290,24 @@ ShellRoot {
                             anchors.fill: parent; anchors.margins: 14; spacing: 10
                             Text { text: I18n.tr("tasks.startup_apps_title"); color: Session.foreground; font.pixelSize: 13; font.weight: Font.DemiBold }
                             ListView {
+                                id: startupList
                                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6
                                 model: root.startupData
                                 delegate: Rectangle {
+                                    id: startupRow
                                     required property var modelData
-                                    width: parent.width; height: 46; radius: 6
+                                    width: startupList.width; height: 46; radius: 6
                                     color: Glass.tint(Session.surface, 0.6)
                                     RowLayout {
                                         anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; spacing: 12
                                         Column {
                                             Layout.fillWidth: true
-                                            Text { text: parent.parent.modelData.name; color: Session.foreground; font.pixelSize: 12; font.weight: Font.Medium }
-                                            Text { text: parent.parent.modelData.command || parent.parent.modelData.path; color: Session.muted; font.pixelSize: 10; elide: Text.ElideRight }
+                                            Text { text: startupRow.modelData.name || ""; color: Session.foreground; font.pixelSize: 12; font.weight: Font.Medium }
+                                            Text { text: startupRow.modelData.comment || startupRow.modelData.command || startupRow.modelData.path || ""; color: Session.muted; font.pixelSize: 10; elide: Text.ElideRight; width: parent.width }
                                         }
                                         Button {
-                                            text: parent.parent.modelData.enabled ? I18n.tr("common.enable") : I18n.tr("common.disable")
-                                            onClicked: root.toggleStartup(parent.parent.modelData.file || parent.parent.modelData.path, !parent.parent.modelData.enabled)
+                                            text: startupRow.modelData.enabled ? I18n.tr("common.disable") : I18n.tr("common.enable")
+                                            onClicked: root.toggleStartup(startupRow.modelData.file || startupRow.modelData.path, !startupRow.modelData.enabled)
                                         }
                                     }
                                 }
@@ -318,21 +321,28 @@ ShellRoot {
                             anchors.fill: parent; anchors.margins: 16; spacing: 12
                             Text { text: I18n.tr("tasks.users_title"); color: Session.foreground; font.pixelSize: 14; font.weight: Font.DemiBold }
                             ListView {
+                                id: usersList
                                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 8
                                 model: root.usersData
                                 delegate: Rectangle {
+                                    id: userRow
                                     required property var modelData
-                                    width: parent.width; height: 60; radius: 8
+                                    width: usersList.width; height: 60; radius: 8
                                     color: Glass.tint(Session.surface, 0.6)
                                     RowLayout {
                                         anchors.fill: parent; anchors.margins: 14; spacing: 14
-                                        Rectangle { width: 32; height: 32; radius: 16; color: Glass.tint(Session.accent, 0.2) }
+                                        Rectangle { Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 16; color: Glass.tint(Session.accent, 0.2) }
                                         Column {
                                             Layout.fillWidth: true
-                                            Text { text: parent.parent.modelData.user; color: Session.foreground; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                            Text { text: I18n.trWith("tasks.session_info", {type: parent.parent.modelData.session_type, desktop: parent.parent.modelData.desktop, count: parent.parent.modelData.process_count}); color: Session.muted; font.pixelSize: 11 }
+                                            Text { text: userRow.modelData.user || ""; color: Session.foreground; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                            Text {
+                                                text: "#" + (userRow.modelData.session_id || "1")
+                                                    + (userRow.modelData.seat ? (" · " + userRow.modelData.seat) : "")
+                                                    + (userRow.modelData.tty ? (" · " + userRow.modelData.tty) : "")
+                                                color: Session.muted; font.pixelSize: 11
+                                            }
                                         }
-                                        Text { text: parent.parent.modelData.memory_mb + " MB RAM"; color: Session.accent; font.pixelSize: 13; font.weight: Font.Medium }
+                                        Text { text: "UID " + (userRow.modelData.uid ?? ""); color: Session.accent; font.pixelSize: 13; font.weight: Font.Medium }
                                     }
                                 }
                             }
@@ -346,24 +356,25 @@ ShellRoot {
                             ListView {
                                 id: detailsList
                                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 3
-                                model: root.detailsData.filter(d => !root.searchText || d.name.toLowerCase().includes(root.searchText.toLowerCase()))
+                                model: root.detailsData.filter(d => !root.searchText || (d.name || "").toLowerCase().includes(root.searchText.toLowerCase()))
                                 delegate: Rectangle {
+                                    id: detailsRow
                                     required property var modelData
                                     width: detailsList.width; height: 32; radius: 4
-                                    color: root.selectedPid === modelData.pid ? Glass.tint(Session.accent, 0.22) : dMouse.containsMouse ? Glass.tint(Session.surface, 0.5) : "transparent"
+                                    color: root.selectedPid === detailsRow.modelData.pid ? Glass.tint(Session.accent, 0.22) : dMouse.containsMouse ? Glass.tint(Session.surface, 0.5) : "transparent"
                                     RowLayout {
                                         anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                                        Text { Layout.preferredWidth: 60; text: String(parent.modelData.pid); color: Session.muted; font.pixelSize: 11 }
-                                        Text { Layout.fillWidth: true; text: parent.modelData.name; color: Session.foreground; font.pixelSize: 11 }
-                                        Text { Layout.preferredWidth: 80; text: parent.modelData.user; color: Session.muted; font.pixelSize: 11 }
-                                        Text { Layout.preferredWidth: 60; text: parent.modelData.cpu_percent + "%"; color: Session.accent; font.pixelSize: 11 }
-                                        Text { Layout.preferredWidth: 80; text: parent.modelData.rss_mb + " MB"; color: Session.foreground; font.pixelSize: 11 }
-                                        Text { Layout.preferredWidth: 60; text: String(parent.modelData.threads); color: Session.muted; font.pixelSize: 11 }
+                                        Text { Layout.preferredWidth: 60; text: String(detailsRow.modelData.pid); color: Session.muted; font.pixelSize: 11 }
+                                        Text { Layout.fillWidth: true; text: detailsRow.modelData.name || ""; color: Session.foreground; font.pixelSize: 11 }
+                                        Text { Layout.preferredWidth: 80; text: detailsRow.modelData.user || ""; color: Session.muted; font.pixelSize: 11 }
+                                        Text { Layout.preferredWidth: 60; text: (detailsRow.modelData.cpu_percent ?? 0) + "%"; color: Session.accent; font.pixelSize: 11 }
+                                        Text { Layout.preferredWidth: 80; text: (detailsRow.modelData.memory_mb ?? detailsRow.modelData.rss_mb ?? 0) + " MB"; color: Session.foreground; font.pixelSize: 11 }
+                                        Text { Layout.preferredWidth: 60; text: String(detailsRow.modelData.threads ?? 1); color: Session.muted; font.pixelSize: 11 }
                                     }
                                     MouseArea {
                                         id: dMouse
                                         anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { root.selectedPid = parent.modelData.pid; root.selectedProcessName = parent.modelData.name; }
+                                        onClicked: { root.selectedPid = detailsRow.modelData.pid; root.selectedProcessName = detailsRow.modelData.name || ""; }
                                     }
                                 }
                             }
@@ -377,25 +388,26 @@ ShellRoot {
                             ListView {
                                 id: serviceList
                                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                                model: root.servicesData.filter(s => !root.searchText || s.unit.toLowerCase().includes(root.searchText.toLowerCase()))
+                                model: root.servicesData.filter(s => !root.searchText || (s.unit || "").toLowerCase().includes(root.searchText.toLowerCase()))
                                 delegate: Rectangle {
+                                    id: serviceRow
                                     required property var modelData
                                     width: serviceList.width; height: 42; radius: 5
                                     color: Glass.tint(Session.surface, 0.6)
                                     RowLayout {
                                         anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 10
                                         Rectangle {
-                                            width: 8; height: 8; radius: 4
-                                            color: parent.parent.modelData.running ? Session.accent : Session.muted
+                                            Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4
+                                            color: serviceRow.modelData.running ? Session.accent : Session.muted
                                         }
                                         Column {
                                             Layout.fillWidth: true
-                                            Text { text: parent.parent.modelData.unit; color: Session.foreground; font.pixelSize: 12; font.weight: Font.Medium }
-                                            Text { text: parent.parent.modelData.description; color: Session.muted; font.pixelSize: 10; elide: Text.ElideRight }
+                                            Text { text: serviceRow.modelData.unit || ""; color: Session.foreground; font.pixelSize: 12; font.weight: Font.Medium }
+                                            Text { text: serviceRow.modelData.description || ""; color: Session.muted; font.pixelSize: 10; elide: Text.ElideRight; width: parent.width }
                                         }
                                         Button {
                                             text: I18n.tr("common.restart")
-                                            onClicked: root.serviceAction(parent.parent.modelData.unit, "restart")
+                                            onClicked: root.serviceAction(serviceRow.modelData.unit, "restart")
                                         }
                                     }
                                 }

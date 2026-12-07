@@ -161,6 +161,7 @@ class NotificationHistory:
             str_id = str(sanitized["id"])
 
             # Deduplicate by removing existing notification with identical ID
+            self._hidden_ids.discard(str_id)
             self._buffer = deque(
                 [item for item in self._buffer if str(item.get("id")) != str_id],
                 maxlen=self.max_size,
@@ -219,14 +220,19 @@ class NotificationHistory:
         with self._lock:
             initial_count = len(self._buffer)
             if app is None:
+                for item in self._buffer:
+                    self._hidden_ids.add(str(item.get("id")))
                 self._buffer.clear()
                 cleared_count = initial_count
             else:
                 target_app = app.strip().lower()
-                retained = deque(
-                    [i for i in self._buffer if i.get("app_name", "").lower() != target_app],
-                    maxlen=self.max_size,
-                )
+                retained_list: list[dict[str, Any]] = []
+                for item in self._buffer:
+                    if item.get("app_name", "").lower() == target_app:
+                        self._hidden_ids.add(str(item.get("id")))
+                    else:
+                        retained_list.append(item)
+                retained = deque(retained_list, maxlen=self.max_size)
                 cleared_count = initial_count - len(retained)
                 self._buffer = retained
 
@@ -236,6 +242,48 @@ class NotificationHistory:
                 {"app": app, "cleared_count": cleared_count, "summary": self.get_summary()},
             )
             return cleared_count
+
+    def sync_items(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        """Merge externally observed notifications (e.g., Mako) without resurrecting hidden IDs."""
+        with self._lock:
+            existing_by_id: dict[str, dict[str, Any]] = {str(i.get("id")): i for i in self._buffer}
+            added = 0
+            changed = False
+            for raw in items:
+                if not isinstance(raw, dict):
+                    continue
+                sanitized = NotificationItem.sanitize(raw).to_dict()
+                str_id = str(sanitized["id"])
+                if str_id in self._hidden_ids:
+                    continue
+                prev = existing_by_id.get(str_id)
+                if prev is not None:
+                    if (
+                        prev.get("summary") == sanitized["summary"]
+                        and prev.get("body") == sanitized["body"]
+                        and prev.get("app_name") == sanitized["app_name"]
+                    ):
+                        continue
+                    self._buffer = deque(
+                        [i for i in self._buffer if str(i.get("id")) != str_id],
+                        maxlen=self.max_size,
+                    )
+                    self._buffer.append(sanitized)
+                    existing_by_id[str_id] = sanitized
+                    changed = True
+                else:
+                    self._buffer.append(sanitized)
+                    existing_by_id[str_id] = sanitized
+                    added += 1
+                    changed = True
+
+            if changed:
+                self.save()
+                self._broadcast(
+                    "sync",
+                    {"added": added, "summary": self.get_summary()},
+                )
+            return {"success": True, "added": added, "summary": self.get_summary()}
 
     def dismiss(self, notification_id: str | int) -> bool:
         """Dismiss single notification from history by ID."""
@@ -350,12 +398,17 @@ class NotificationHistory:
         def _handle_mark_read(p: dict[str, Any]) -> dict[str, Any]:
             return {"success": True, "count": self.mark_as_read(notification_id=p.get("id"), app=p.get("app"))}
 
+        def _handle_sync(p: dict[str, Any]) -> dict[str, Any]:
+            raw_items = p.get("items")
+            return self.sync_items(raw_items if isinstance(raw_items, list) else [])
+
         ipc_server.register_handler("notifications.list", _handle_list)
         ipc_server.register_handler("notifications.grouped", _handle_grouped)
         ipc_server.register_handler("notifications.add", _handle_add)
         ipc_server.register_handler("notifications.clear", _handle_clear)
         ipc_server.register_handler("notifications.dismiss", _handle_dismiss)
         ipc_server.register_handler("notifications.mark_read", _handle_mark_read)
+        ipc_server.register_handler("notifications.sync", _handle_sync)
         ipc_server.register_handler("notifications.summary", lambda _p: self.get_summary())
 
 

@@ -10,6 +10,7 @@ ColumnLayout {
     property bool scanning: false
     property var selectedDevice: null
     property bool pairingInProgress: false
+    property string pendingPairMac: ""
     property string errorMessage: ""
 
     Layout.fillWidth: true
@@ -41,6 +42,49 @@ ColumnLayout {
             root.errorMessage = "";
             root.refreshDevices();
             root.startScan();
+        }
+    }
+
+    function completePairResult(res: var, err: string): void {
+        root.pairingInProgress = false;
+        pairTimeout.stop();
+        const targetMac = root.pendingPairMac;
+        root.pendingPairMac = "";
+        if (!err && res && res.success) {
+            IpcClient.request("bluetooth.trust", { mac: targetMac }, function() {
+                IpcClient.request("bluetooth.connect", { mac: targetMac }, function() {
+                    root.selectedDevice = null;
+                    root.popup.page = "bluetooth";
+                });
+            });
+        } else {
+            root.errorMessage = (res && res.error) || err || I18n.tr("common.failed");
+        }
+    }
+
+    Connections {
+        target: IpcClient
+        function onEventReceived(eventName: string, eventData: var): void {
+            if (eventName === "bluetooth.scan_finished" && eventData && Array.isArray(eventData.devices)) {
+                root.devices = eventData.devices;
+                root.scanning = false;
+                scanCooldown.stop();
+            } else if (eventName === "bluetooth.pair_result" && root.pairingInProgress && eventData && eventData.mac === root.pendingPairMac) {
+                root.completePairResult(eventData, eventData.error || "");
+            }
+        }
+    }
+
+    Timer {
+        id: pairTimeout
+        interval: 15000
+        repeat: false
+        onTriggered: {
+            if (root.pairingInProgress) {
+                root.pairingInProgress = false;
+                root.pendingPairMac = "";
+                root.errorMessage = I18n.tr("common.failed");
+            }
         }
     }
 
@@ -80,19 +124,14 @@ ColumnLayout {
                 return;
             const targetMac = root.selectedDevice.mac;
             root.pairingInProgress = true;
+            root.pendingPairMac = targetMac;
             root.errorMessage = "";
+            pairTimeout.restart();
             IpcClient.request("bluetooth.pair", { mac: targetMac, pin: pin }, function(res, err) {
-                root.pairingInProgress = false;
-                if (!err && res && res.success) {
-                    IpcClient.request("bluetooth.trust", { mac: targetMac }, function() {
-                        IpcClient.request("bluetooth.connect", { mac: targetMac }, function() {
-                            root.selectedDevice = null;
-                            root.popup.page = "bluetooth";
-                        });
-                    });
-                } else {
-                    root.errorMessage = (res && res.error) || err || I18n.tr("common.failed");
+                if (!err && res && res.pending) {
+                    return;
                 }
+                root.completePairResult(res, err || "");
             });
         }
     }

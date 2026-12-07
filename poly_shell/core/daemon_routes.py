@@ -6,14 +6,71 @@ FileInspector, TaskManager, Monitors, Rice, and Widget SDK RPCs.
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
+from ..contracts.base import ShellEventEnvelope
 from ..services.file_inspector import FileInspectorService
 from ..services.monitor_service import MonitorService
 from ..services.wellbeing import WellbeingTracker
 from .state import ConfigError, Paths
 
 logger = logging.getLogger(__name__)
+_BLOCKED_SYSTEM_PREFIXES = (
+    "/etc", "/proc", "/sys", "/dev", "/boot",
+    "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var", "/root", "/run",
+)
+
+
+def _allowed_ipc_user_roots(paths: Paths) -> list[Path]:
+    roots = [
+        Path.home().resolve(),
+        paths.config.resolve(),
+        paths.state.resolve(),
+    ]
+    for env_key in ("XDG_DATA_HOME", "XDG_DOCUMENTS_DIR", "XDG_DOWNLOAD_DIR", "XDG_PICTURES_DIR"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            roots.append(Path(raw).expanduser().resolve())
+    return roots
+
+
+def _validate_ipc_user_path(raw_path: str, paths: Paths, *, default_base: Path | None = None) -> Path:
+    if not isinstance(raw_path, str) or not raw_path.strip() or any(c in raw_path for c in "\x00\r\n"):
+        raise ConfigError("Invalid path")
+    cleaned = raw_path.strip()
+    candidate = Path(cleaned).expanduser()
+    if not candidate.is_absolute() and default_base is not None:
+        candidate = default_base / candidate
+    if ".." in candidate.parts:
+        raise ConfigError(f"Path traversal '..' is not allowed: {raw_path!r}")
+    if candidate.is_symlink():
+        raise ConfigError(f"Refusing symlinked path over IPC: {raw_path!r}")
+    resolved = candidate.resolve(strict=False)
+    for prefix in _BLOCKED_SYSTEM_PREFIXES:
+        prefix_path = Path(prefix)
+        if resolved == prefix_path or resolved.is_relative_to(prefix_path):
+            raise ConfigError(f"Refusing system path over IPC: {resolved}")
+    allowed = _allowed_ipc_user_roots(paths)
+    if not any(resolved == root or resolved.is_relative_to(root) for root in allowed):
+        raise ConfigError(f"Path must reside inside user home or XDG directories: {resolved}")
+    return resolved
+
+
+def _broadcast_widget_updated(ipc_server: Any, action: str, data: dict[str, Any]) -> None:
+    if not ipc_server or not getattr(ipc_server, "is_running", False):
+        return
+    try:
+        ipc_server.broadcast(
+            ShellEventEnvelope(
+                domain="widget",
+                event="widget.updated",
+                data={"action": action, **data},
+            )
+        )
+    except Exception:
+        pass
 
 
 def _handle_tasks_tab(tab: str) -> Any:
@@ -73,14 +130,20 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
         lambda p: daemon.wellbeing_tracker.get_summary(str(p.get("date", ""))),
     )
 
-    # File Inspector endpoint
-    ipc_server.register_handler(
-        "files.inspect",
-        lambda p: FileInspectorService.inspect(
-            str(p.get("path", "")),
-            bool(p.get("compute_hashes", True)),
-        ),
-    )
+    # File Inspector endpoint (bounded walk + IPC containment + 50MB hash cap)
+    def _files_inspect(p: dict[str, Any]) -> dict[str, Any]:
+        paths = Paths.current()
+        safe_path = _validate_ipc_user_path(str(p.get("path", "")), paths)
+        return FileInspectorService.inspect(
+            str(safe_path),
+            compute_hashes=bool(p.get("compute_hashes", True)),
+            max_depth=6,
+            max_items=10000,
+            max_hash_bytes=50 * 1024 * 1024,
+            allowed_roots=_allowed_ipc_user_roots(paths),
+        )
+
+    ipc_server.register_handler("files.inspect", _files_inspect)
 
     # Monitor layout endpoints
     def _monitor_list(_p: dict[str, Any]) -> list[dict[str, Any]]:
@@ -127,9 +190,15 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
     def _rice_export(p: dict[str, Any]) -> dict[str, Any]:
         from .rice_package import export_rice
 
-        out = export_rice(
-            Paths.current(),
+        paths = Paths.current()
+        safe_out = _validate_ipc_user_path(
             str(p.get("output", "my-desktop.alpora-rice")),
+            paths,
+            default_base=Path.home(),
+        )
+        out = export_rice(
+            paths,
+            safe_out,
             name=str(p.get("name", "ALPORA Rice")),
             author=str(p.get("author", "ALPORA User")),
             description=str(p.get("description", "ALPORA Desktop Rice")),
@@ -139,7 +208,9 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
     def _rice_import(p: dict[str, Any]) -> dict[str, Any]:
         from .rice_package import import_rice
 
-        res = import_rice(Paths.current(), str(p.get("file", "")), apply=bool(p.get("apply", True)))
+        paths = Paths.current()
+        safe_file = _validate_ipc_user_path(str(p.get("file", "")), paths)
+        res = import_rice(paths, safe_file, apply=bool(p.get("apply", True)))
         return {"success": True, **res}
 
     ipc_server.register_handler("rice.export", _rice_export)
@@ -151,19 +222,27 @@ def register_extended_routes(daemon: Any, ipc_server: Any) -> None:
 
         return WidgetManager(user_dir=Paths.current().config / "widgets")
 
+    def _widget_install(p: dict[str, Any]) -> dict[str, Any]:
+        widget = _widget_manager().install_widget(str(p.get("path", "")), force=bool(p.get("force", False)))
+        _broadcast_widget_updated(ipc_server, "install", {"id": widget.get("id", "")})
+        return {"success": True, "widget": widget}
+
+    def _widget_remove(p: dict[str, Any]) -> dict[str, Any]:
+        widget_id = str(p.get("id", ""))
+        removed = _widget_manager().remove_widget(widget_id)
+        _broadcast_widget_updated(ipc_server, "remove", {"id": widget_id})
+        return {"success": True, "removed": removed}
+
+    def _widget_create(p: dict[str, Any]) -> dict[str, Any]:
+        widget_id = str(p.get("id", ""))
+        created_path = str(_widget_manager().create_widget(widget_id, name=str(p.get("name", ""))))
+        _broadcast_widget_updated(ipc_server, "create", {"id": widget_id, "path": created_path})
+        return {"success": True, "path": created_path}
+
     ipc_server.register_handler("widget.list", lambda _p: _widget_manager().scan_widgets(include_invalid=False))
-    ipc_server.register_handler(
-        "widget.install",
-        lambda p: {"success": True, "widget": _widget_manager().install_widget(str(p.get("path", "")), force=bool(p.get("force", False)))},
-    )
-    ipc_server.register_handler(
-        "widget.remove",
-        lambda p: {"success": True, "removed": _widget_manager().remove_widget(str(p.get("id", "")))},
-    )
-    ipc_server.register_handler(
-        "widget.create",
-        lambda p: {"success": True, "path": str(_widget_manager().create_widget(str(p.get("id", "")), name=str(p.get("name", ""))))},
-    )
+    ipc_server.register_handler("widget.install", _widget_install)
+    ipc_server.register_handler("widget.remove", _widget_remove)
+    ipc_server.register_handler("widget.create", _widget_create)
 
     # CalDAV configuration & status endpoints
     def _caldav_status(_p: dict[str, Any]) -> dict[str, Any]:

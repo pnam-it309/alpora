@@ -86,7 +86,7 @@ Singleton {
         target: "dock"
         function status(): string {
             return JSON.stringify({launching: root.launchingId, groups: root.groups.map(g => ({id: g.id, name: g.name,
-                pinned: g.pinned, active: g.active, urgent: g.urgent, windows: g.windows.map(w => ({address: w.address, workspace: w.workspace.id, active: w.active}))}))});
+                pinned: g.pinned, active: g.active, urgent: g.urgent, windows: g.windows.map(w => ({address: w.address, workspace: w.workspace ? w.workspace.id : (w.workspace_id ?? 0), active: w.active}))}))});
         }
     }
 }
