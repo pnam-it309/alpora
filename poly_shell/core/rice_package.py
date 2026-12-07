@@ -251,8 +251,8 @@ def inspect_rice(archive_path: Path | str) -> dict[str, Any]:
         _validate_archive_members(tar)
         try:
             member = tar.getmember("rice.json")
-        except KeyError:
-            raise ValueError("Corrupt archive: missing rice.json manifest")
+        except KeyError as exc:
+            raise ValueError("Corrupt archive: missing rice.json manifest") from exc
 
         raw_manifest = _read_tar_member_bytes(tar, member, MAX_MANIFEST_BYTES)
         try:

@@ -109,6 +109,7 @@ PanelWindow {
                             ]
 
                             delegate: Rectangle {
+                                id: tileCard
                                 required property var modelData
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
@@ -125,14 +126,14 @@ PanelWindow {
                                     spacing: 8
 
                                     Icon {
-                                        name: modelData.icon
+                                        name: tileCard.modelData.icon
                                         Layout.alignment: Qt.AlignHCenter
                                         Layout.preferredWidth: 28
                                         Layout.preferredHeight: 28
                                     }
 
                                     Text {
-                                        text: modelData.label
+                                        text: tileCard.modelData.label
                                         color: Session.foreground
                                         font.family: Session.fontFamily
                                         font.pixelSize: 13
@@ -142,13 +143,13 @@ PanelWindow {
 
                                     Rectangle {
                                         Layout.alignment: Qt.AlignHCenter
-                                        width: 22
-                                        height: 18
+                                        Layout.preferredWidth: 22
+                                        Layout.preferredHeight: 18
                                         radius: 4
                                         color: Glass.tint(Session.foreground, 0.12)
                                         Text {
                                             anchors.centerIn: parent
-                                            text: modelData.key
+                                            text: tileCard.modelData.key
                                             color: Session.muted
                                             font.family: Session.fontFamily
                                             font.pixelSize: 10
@@ -162,7 +163,7 @@ PanelWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: PowerState.execute(modelData.action)
+                                    onClicked: PowerState.execute(tileCard.modelData.action)
                                 }
                             }
                         }

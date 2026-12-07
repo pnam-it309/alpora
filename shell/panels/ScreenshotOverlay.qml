@@ -55,13 +55,13 @@ PanelWindow {
             if (overlay.hasSelection)
                 ScreenshotState.capture(Math.round(overlay.globalX), Math.round(overlay.globalY), Math.round(overlay.selWidth), Math.round(overlay.selHeight), false);
             else
-                ScreenshotState.capture(modelData ? modelData.x : 0, modelData ? modelData.y : 0, modelData ? modelData.width : 1920, modelData ? modelData.height : 1080, false);
+                ScreenshotState.capture(overlay.modelData ? overlay.modelData.x : 0, overlay.modelData ? overlay.modelData.y : 0, overlay.modelData ? overlay.modelData.width : 1920, overlay.modelData ? overlay.modelData.height : 1080, false);
         }
         Keys.onSpacePressed: {
             // Select entire screen
             overlay.startX = 0; overlay.startY = 0;
-            overlay.currentX = modelData ? modelData.width : 1920;
-            overlay.currentY = modelData ? modelData.height : 1080;
+            overlay.currentX = overlay.modelData ? overlay.modelData.width : 1920;
+            overlay.currentY = overlay.modelData ? overlay.modelData.height : 1080;
             overlay.selecting = false;
         }
 

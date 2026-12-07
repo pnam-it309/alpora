@@ -34,7 +34,7 @@ line-length = 120
 
 [tool.ruff.lint]
 # Pin default Ruff rule families + Bandit security checks so local pre-push catches Sonar/CI security issues early.
-select = ["E4", "E7", "E9", "F", "S"]
+select = ["E4", "E7", "E9", "F", "S", "B904"]
 ignore = [
     "BLE001",   # Intentional catch-all boundaries in daemon/IPC/best-effort hardware probes
     "E701",     # Compact one-line guards/tests in legacy modules kept under the 500-line file budget

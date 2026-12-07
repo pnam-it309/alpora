@@ -8,6 +8,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: root
     required property var popup
+    readonly property var passwordInput: passwordLoader.item
     property string eapMethod: "peap"
     property string phase2Auth: "mschapv2"
     Layout.fillWidth: true

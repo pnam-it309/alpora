@@ -58,6 +58,7 @@ ScrollView {
             ]
 
             Rectangle {
+                id: shortcutCard
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
@@ -79,7 +80,7 @@ ScrollView {
 
                         Text {
                             anchors.centerIn: parent
-                            text: modelData.key
+                            text: shortcutCard.modelData.key
                             color: Session.accent
                             font.family: "monospace"
                             font.pixelSize: 11
@@ -89,7 +90,7 @@ ScrollView {
 
                     Text {
                         Layout.fillWidth: true
-                        text: modelData.desc
+                        text: shortcutCard.modelData.desc
                         color: Session.foreground
                         font.family: Session.fontFamily
                         font.pixelSize: 12

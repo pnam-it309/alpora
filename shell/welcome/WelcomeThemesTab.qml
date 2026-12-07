@@ -78,20 +78,21 @@ ColumnLayout {
             ]
 
             Button {
+                id: themeBtn
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.preferredHeight: 45
-                onClicked: ThemeState.request("apply", {id: modelData.id, colorsFromWallpaper: ThemeState.automatic})
+                onClicked: ThemeState.request("apply", {id: themeBtn.modelData.id, colorsFromWallpaper: ThemeState.automatic})
 
                 background: Rectangle {
                     radius: 8
                     color: Glass.tint(Session.surface, 0.8)
                     border.width: 1
-                    border.color: parent.hovered ? Session.accent : Glass.tint(Session.foreground, 0.12)
+                    border.color: themeBtn.hovered ? Session.accent : Glass.tint(Session.foreground, 0.12)
                 }
 
                 contentItem: Text {
-                    text: modelData.name
+                    text: themeBtn.modelData.name
                     color: Session.foreground
                     font.family: Session.fontFamily
                     font.pixelSize: 11

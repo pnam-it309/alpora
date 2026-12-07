@@ -218,9 +218,9 @@ def main(argv=None):
 
         replace=args.replace_config
         try:configuration_plan(paths,replace)
-        except ConfigError:
+        except ConfigError as exc:
             if replace:raise
-            if not sys.stdin.isatty():raise ConfigError('Existing configuration preserved. Use --replace-config only after reviewing the replacement.')
+            if not sys.stdin.isatty():raise ConfigError('Existing configuration preserved. Use --replace-config only after reviewing the replacement.') from exc
             print('ALPORA needs its own session configuration. Your current Hyprland directory will be backed up.')
             if input('Install the ALPORA session instead? [y/N] ').strip().lower() not in ('y','yes'):return 1
             replace=True

@@ -29,31 +29,31 @@ def validate_monitor_spec(m: dict[str, Any]) -> dict[str, Any]:
         height = int(m.get("height", 1080))
         if width <= 0 or height <= 0 or width > 16384 or height > 16384:
             raise ValueError()
-    except (ValueError, TypeError):
-        raise ConfigError(f"Invalid resolution for monitor {name}")
+    except (ValueError, TypeError) as exc:
+        raise ConfigError(f"Invalid resolution for monitor {name}") from exc
 
     try:
         raw_hz = m.get("refreshRate", m.get("refresh_rate", 60.0))
         refresh_rate = round(float(raw_hz), 2)
         if refresh_rate <= 0 or refresh_rate > 500:
             raise ValueError()
-    except (ValueError, TypeError):
-        raise ConfigError(f"Invalid refresh rate for monitor {name}")
+    except (ValueError, TypeError) as exc:
+        raise ConfigError(f"Invalid refresh rate for monitor {name}") from exc
 
     try:
         x = int(m.get("x", 0))
         y = int(m.get("y", 0))
         if abs(x) > 65536 or abs(y) > 65536:
             raise ValueError()
-    except (ValueError, TypeError):
-        raise ConfigError(f"Invalid position for monitor {name}")
+    except (ValueError, TypeError) as exc:
+        raise ConfigError(f"Invalid position for monitor {name}") from exc
 
     try:
         scale = round(float(m.get("scale", 1.0)), 2)
         if scale < 0.25 or scale > 5.0:
             raise ValueError()
-    except (ValueError, TypeError):
-        raise ConfigError(f"Invalid scale for monitor {name}")
+    except (ValueError, TypeError) as exc:
+        raise ConfigError(f"Invalid scale for monitor {name}") from exc
 
     disabled = bool(m.get("disabled", False))
     return {

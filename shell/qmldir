@@ -148,6 +148,7 @@ QuickSettingsSubpages 1.0 panels/QuickSettingsSubpages.qml
 ScreenshotOverlay 1.0 panels/ScreenshotOverlay.qml
 TimelinePanel 1.0 panels/TimelinePanel.qml
 TopBar 1.0 panels/TopBar.qml
+TopBarClockButton 1.0 panels/TopBarClockButton.qml
 TopBarMiniPlayer 1.0 panels/TopBarMiniPlayer.qml
 VideoPipOverlay 1.0 panels/VideoPipOverlay.qml
 WorkspaceOverview 1.0 panels/WorkspaceOverview.qml

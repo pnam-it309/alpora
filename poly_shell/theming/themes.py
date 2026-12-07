@@ -135,8 +135,8 @@ def extract_palette_from_image(source_path):
         raise ConfigError('Select an image file')
     try:
         from PIL import Image, ImageOps
-    except ImportError:
-        raise ConfigError('Pillow (python-pillow) is required for palette extraction')
+    except ImportError as exc:
+        raise ConfigError('Pillow (python-pillow) is required for palette extraction') from exc
     try:
         with Image.open(source) as original:
             if original.format not in ('PNG', 'JPEG', 'WEBP'):

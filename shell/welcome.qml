@@ -87,8 +87,8 @@ ShellRoot {
                     spacing: 16
 
                     FacetedMark {
-                        width: 40
-                        height: 40
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
                         Layout.alignment: Qt.AlignVCenter
                     }
 
@@ -113,12 +113,13 @@ ShellRoot {
                     }
 
                     Button {
+                        id: closeBtn
                         Layout.preferredWidth: 32
                         Layout.preferredHeight: 32
                         onClicked: root.close()
                         background: Rectangle {
                             radius: 16
-                            color: parent.hovered ? Glass.tint(Session.accent, 0.25) : Glass.tint(Session.foreground, 0.08)
+                            color: closeBtn.hovered ? Glass.tint(Session.accent, 0.25) : Glass.tint(Session.foreground, 0.08)
                         }
                         contentItem: Icon {
                             name: "close"
@@ -155,26 +156,27 @@ ShellRoot {
                         ]
 
                         Button {
+                            id: tabBtn
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.preferredHeight: 36
                             checkable: true
-                            checked: root.currentTab === modelData.id
-                            onClicked: root.currentTab = modelData.id
+                            checked: root.currentTab === tabBtn.modelData.id
+                            onClicked: root.currentTab = tabBtn.modelData.id
 
                             background: Rectangle {
                                 radius: 8
-                                color: checked ? Session.accent : (parent.hovered ? Glass.tint(Session.foreground, 0.1) : Glass.tint(Session.foreground, 0.04))
-                                border.width: checked ? 0 : 1
+                                color: tabBtn.checked ? Session.accent : (tabBtn.hovered ? Glass.tint(Session.foreground, 0.1) : Glass.tint(Session.foreground, 0.04))
+                                border.width: tabBtn.checked ? 0 : 1
                                 border.color: Glass.tint(Session.foreground, 0.1)
                             }
 
                             contentItem: Text {
-                                text: modelData.label
-                                color: checked ? Session.surface : Session.foreground
+                                text: tabBtn.modelData.label
+                                color: tabBtn.checked ? Session.surface : Session.foreground
                                 font.family: Session.fontFamily
                                 font.pixelSize: 12
-                                font.weight: checked ? Font.DemiBold : Font.Normal
+                                font.weight: tabBtn.checked ? Font.DemiBold : Font.Normal
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }

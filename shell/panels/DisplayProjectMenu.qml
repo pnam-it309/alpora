@@ -90,7 +90,7 @@ PanelWindow {
                     RowLayout {
                         spacing: 8
                         Rectangle {
-                            width: 3; height: 16; radius: 1.5
+                            Layout.preferredWidth: 3; Layout.preferredHeight: 16; radius: 1.5
                             color: Session.accent
                         }
                         Text {

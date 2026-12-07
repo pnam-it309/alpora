@@ -69,8 +69,8 @@ ScrollView {
                             anchors.margins: 14
                             spacing: 14
                             Rectangle {
-                                width: 38
-                                height: 38
+                                Layout.preferredWidth: 38
+                                Layout.preferredHeight: 38
                                 radius: 10
                                 color: langTile.isSelected ? Session.accent : Glass.tint(Session.surface, 0.6)
                                 border.width: 1
@@ -102,8 +102,8 @@ ScrollView {
                                 }
                             }
                             Rectangle {
-                                width: 22
-                                height: 22
+                                Layout.preferredWidth: 22
+                                Layout.preferredHeight: 22
                                 radius: 11
                                 visible: langTile.isSelected
                                 color: Session.accent

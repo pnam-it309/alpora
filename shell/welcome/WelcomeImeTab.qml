@@ -66,12 +66,13 @@ ColumnLayout {
         spacing: 12
 
         Button {
+            id: restartBtn
             text: I18n.tr("welcome.ime_restart_btn")
             Layout.preferredHeight: 36
             onClicked: root.restartRequested()
             background: Rectangle {
                 radius: 8
-                color: parent.hovered ? Glass.tint(Session.accent, 0.3) : Glass.tint(Session.foreground, 0.1)
+                color: restartBtn.hovered ? Glass.tint(Session.accent, 0.3) : Glass.tint(Session.foreground, 0.1)
                 border.width: 1
                 border.color: Glass.tint(Session.accent, 0.4)
             }
