@@ -48,7 +48,7 @@ jobs:
           echo "release_tag=${version_tag}" >> "$GITHUB_OUTPUT"
 
       - name: 2.5. Cache Arch Pacman Packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: /tmp/pacman-pkg-cache
           key: pacman-cache-${{ hashFiles('packaging/iso/packages.x86_64') }}
