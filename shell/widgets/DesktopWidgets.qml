@@ -24,7 +24,7 @@ Scope {
         return Geometry.bounds(kind, config[kind], width, height, safeTop);
     }
     property var clients: []
-    readonly property var monitor: modelData ? Hyprland.monitorFor(modelData) : null
+    readonly property var monitor: WindowTracker.isHyprland && modelData ? Hyprland.monitorFor(modelData) : null
     function exposed(kind: string): bool {
         if (!modelData) return false;
         // If workspace has fullscreen window or desktop overview is open, widgets are invisible

@@ -31,7 +31,17 @@ Singleton {
     }
 
     function refreshMonitors(): void {
-        if (WindowTracker.isHyprland && !monitorQuery.running) monitorQuery.running = true;
+        if (WindowTracker.isHyprland) {
+            if (!monitorQuery.running) monitorQuery.running = true;
+            return;
+        }
+        if (IpcClient.socketConnected) {
+            IpcClient.request("compositor.monitors", {}, (res, err) => {
+                if (!err && Array.isArray(res)) root.monitors = res;
+            });
+        } else {
+            root.monitors = WindowTracker.compositorMonitors;
+        }
     }
 
     Process {
@@ -90,10 +100,21 @@ Singleton {
 
     Connections {
         target: Hyprland
+        enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
             if (["monitoradded", "monitoraddedv2", "monitorremoved"].includes(event.name)) {
                 root.refreshMonitors();
             }
+        }
+    }
+    Connections {
+        target: IpcClient
+        enabled: !WindowTracker.isHyprland
+        function onSocketConnectedChanged(): void {
+            if (IpcClient.socketConnected) root.refreshMonitors();
+        }
+        function onEventReceived(eventName: string, _eventData: var): void {
+            if (/^compositor\.(sway_output|OutputsChanged|monitor)/.test(eventName)) root.refreshMonitors();
         }
     }
 

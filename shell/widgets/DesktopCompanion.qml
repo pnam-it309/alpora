@@ -51,8 +51,8 @@ PanelWindow {
                 Session.visual.barTop+Session.visual.barHeight+Math.max(20,Session.visual.barBottom+12));
             return Object.assign({id:"widget:"+k,kind:"widget",radius:Session.visual.widgetRadius},b);
         });
-        const clients=Hyprland.toplevels.values.map(t=>t.lastIpcObject);
-        const workspace=monitor && monitor.activeWorkspace?monitor.activeWorkspace.id:-1;
+        const clients=WindowTracker.isHyprland ? Hyprland.toplevels.values.map(t=>t.lastIpcObject) : WindowTracker.compositorClients;
+        const workspace=WindowTracker.isHyprland ? (monitor && monitor.activeWorkspace?monitor.activeWorkspace.id:-1) : WindowTracker.activeWorkspaceForScreen(modelData?modelData.name:"");
         return Surfaces.build(widgets,clients,{x:modelData?modelData.x:0,y:modelData?modelData.y:0,width:monitorWidth,height:monitorHeight},workspace,
             {width:normalWidth,height:normalHeight,extent:extent,feet:feetOffset},{left:railLeft,right:railRight,bottom:railBottom});
     }
@@ -73,7 +73,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     readonly property string targetScreen: Quickshell.screens.find(s => s.name === WidgetState.values.screen)?.name || (Quickshell.screens.length ? Quickshell.screens[0].name : "")
-    readonly property var monitor: modelData ? Hyprland.monitorFor(modelData) : null
+    readonly property var monitor: WindowTracker.isHyprland && modelData ? Hyprland.monitorFor(modelData) : null
     readonly property bool fullscreen: !!monitor && !!monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen
     readonly property bool screenAwake: !monitor || monitor.lastIpcObject.dpmsStatus !== false
     readonly property bool allowed: CompanionState.enabled && CompanionState.loaded && Session.loaded && !!modelData
@@ -198,14 +198,15 @@ PanelWindow {
     }
     // Hyprland does not emit continuous geometry events while dragging windows.
     // Native IPC refresh only while travelling/attached; no spawned poll process.
-    Timer {interval:pet.travel.support.indexOf("window:")===0?(pet.lastTick-pet.geometryChangedAt<350?33:120):500;repeat:true;running:pet.moving && pet.away;onTriggered:Hyprland.refreshToplevels()}
+    Timer {interval:pet.travel.support.indexOf("window:")===0?(pet.lastTick-pet.geometryChangedAt<350?33:120):500;repeat:true;running:WindowTracker.isHyprland && pet.moving && pet.away;onTriggered:Hyprland.refreshToplevels()}
     Connections {
         target:Hyprland
+        enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
             if(/^(openwindow|closewindow|movewindow|workspace|focusedmon|changefloatingmode|pin)/.test(event.name))Hyprland.refreshToplevels();
         }
     }
-    Component.onCompleted: Hyprland.refreshToplevels()
+    Component.onCompleted: if (WindowTracker.isHyprland) Hyprland.refreshToplevels()
     Connections {
         target: Motion
         function onReducedChanged(): void {

@@ -3,6 +3,7 @@
 Keeps daemon.py compact while wiring Memory, Snapshot delete, Wellbeing,
 FileInspector, TaskManager, Monitors, Rice, and Widget SDK RPCs.
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,8 +19,19 @@ from .state import ConfigError, Paths
 
 logger = logging.getLogger(__name__)
 _BLOCKED_SYSTEM_PREFIXES = (
-    "/etc", "/proc", "/sys", "/dev", "/boot",
-    "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var", "/root", "/run",
+    "/etc",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/boot",
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/lib",
+    "/lib64",
+    "/var",
+    "/root",
+    "/run",
 )
 
 
@@ -93,7 +105,7 @@ def _extract_app_class(event_name: str, event_data: str) -> str:
     if event_name == "activewindow":
         # Format from Hyprland socket2: "app_class,window_title"
         return event_data.split(",", 1)[0].strip()
-    if event_name in ("window_focus", "workspace_focus", "niri_window_focus"):
+    if event_name in ("window_focus", "niri_window_focus"):
         return event_data.strip()
     return ""
 

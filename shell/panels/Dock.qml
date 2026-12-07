@@ -23,7 +23,7 @@ PanelWindow {
     WlrLayershell.namespace: "poly-shell-dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    readonly property var monitor: modelData ? Hyprland.monitorFor(modelData) : null
+    readonly property var monitor: WindowTracker.isHyprland && modelData ? Hyprland.monitorFor(modelData) : null
     readonly property bool fullscreen: !!monitor && !!monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen
     readonly property bool launcherActive: BarState.selection.name === "launcher" && BarState.selection.origin === "dock"
         && !!modelData && BarState.selection.screen === modelData.name

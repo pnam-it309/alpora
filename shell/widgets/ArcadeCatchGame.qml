@@ -13,8 +13,8 @@ Item {
     required property var screenModel
     readonly property real screenWidth: screenModel ? screenModel.width : 1920
     readonly property real screenHeight: screenModel ? screenModel.height : 1080
-    readonly property var monitor: screenModel ? Hyprland.monitorFor(screenModel) : null
-    readonly property int activeWorkspace: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
+    readonly property var monitor: WindowTracker.isHyprland && screenModel ? Hyprland.monitorFor(screenModel) : null
+    readonly property int activeWorkspace: WindowTracker.activeWorkspaceForScreen(screenModel ? screenModel.name : "")
 
     onVisibleChanged: {
         if (!visible) {
@@ -298,7 +298,7 @@ Item {
         }
 
         // Window collisions (Hyprland toplevels on this workspace)
-        const clients = Hyprland.toplevels.values;
+        const clients = WindowTracker.isHyprland ? Hyprland.toplevels.values : [];
         for (let i = 0; i < clients.length; ++i) {
             const w = clients[i].lastIpcObject;
             if (!w || !w.workspace || w.workspace.id !== activeWorkspace || w.hidden || !w.at || !w.size) continue;

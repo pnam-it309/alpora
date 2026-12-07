@@ -41,7 +41,10 @@ ColumnLayout {
                     font.pixelSize: 11
                 }
                 Text {
-                    text: "Hyprland (Wayland)"
+                    text: WindowTracker.compositor === "hyprland" ? "Hyprland (Wayland)"
+                        : WindowTracker.compositor === "sway" ? "Sway (Wayland)"
+                        : WindowTracker.compositor === "niri" ? "Niri (Wayland)"
+                        : "Wayland (" + WindowTracker.compositor + ")"
                     color: Session.foreground
                     font.pixelSize: 13
                     font.weight: Font.DemiBold

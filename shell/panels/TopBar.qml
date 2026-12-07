@@ -21,8 +21,8 @@ PanelWindow {
     readonly property int topMargin: Session.visual.barTop
     readonly property real uiScale: Session.settings && Session.settings.bar && Session.settings.bar.uiScale ? Number(Session.settings.bar.uiScale) : 1.0
     readonly property string screenName: modelData ? modelData.name : ""
-    readonly property var monitor: screen ? Hyprland.monitorFor(screen) : null
-    readonly property int activeWorkspace: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
+    readonly property var monitor: WindowTracker.isHyprland && screen ? Hyprland.monitorFor(screen) : null
+    readonly property int activeWorkspace: WindowTracker.activeWorkspaceForScreen(bar.screenName)
     readonly property Item launcherSource: launcherButton
     readonly property Item clockSource: clockButton
     readonly property Item timelineSource: timelineButton
@@ -159,7 +159,7 @@ PanelWindow {
                         required property int index
                         workspace: bar.workspaceStart + index
                         highlighted: bar.activeWorkspace === workspace
-                        occupied: Hyprland.workspaces.values.some(item => item.id === workspace && item.toplevels.values.length > 0)
+                        occupied: WindowTracker.isWorkspaceOccupied(workspace)
                         onClicked: Session.focusWorkspace(workspace)
                     }
                 }
@@ -391,7 +391,7 @@ PanelWindow {
                 ? (bar.allowBarFocus ? [appLauncher, BarState.selection.sourceWindow, bar] : [appLauncher])
                 : (bar.allowBarFocus || BarState.selection.preview ? [appLauncher, bar] : [appLauncher])
             : [bar, bar.activePanel]
-        active: bar.activePanel === appLauncher
+        active: WindowTracker.isHyprland && bar.activePanel === appLauncher
         onCleared: {
             if (bar.activePanel !== appLauncher) return;
             if (BarState.selection.preview) Qt.callLater(appLauncher.closePreviewOutside);

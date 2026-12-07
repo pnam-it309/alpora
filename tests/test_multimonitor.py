@@ -1,4 +1,5 @@
 """Tests for multi-monitor layouts, fractional scaling, and hotplug edge cases."""
+
 import unittest
 
 
@@ -95,15 +96,17 @@ class MultiMonitorTests(unittest.TestCase):
         )
 
         # Valid spec
-        valid = validate_monitor_spec({
-            "name": "DP-1",
-            "width": 2560,
-            "height": 1440,
-            "refreshRate": 144.0,
-            "x": 1920,
-            "y": 0,
-            "scale": 1.25,
-        })
+        valid = validate_monitor_spec(
+            {
+                "name": "DP-1",
+                "width": 2560,
+                "height": 1440,
+                "refreshRate": 144.0,
+                "x": 1920,
+                "y": 0,
+                "scale": 1.25,
+            }
+        )
         self.assertEqual(valid["name"], "DP-1")
         self.assertEqual(valid["width"], 2560)
         self.assertEqual(valid["refresh_rate"], 144.0)
@@ -122,15 +125,19 @@ class MultiMonitorTests(unittest.TestCase):
         with patch("poly_shell.services.monitor_service.SafeRunner.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=0)
             with patch.object(srv, "persist_configs", return_value=["/fake/monitors.lua"]):
-                res = srv.apply_and_persist([{
-                    "name": "eDP-1",
-                    "width": 1920,
-                    "height": 1080,
-                    "refreshRate": 60.0,
-                    "x": 0,
-                    "y": 0,
-                    "scale": 1.0,
-                }])
+                res = srv.apply_and_persist(
+                    [
+                        {
+                            "name": "eDP-1",
+                            "width": 1920,
+                            "height": 1080,
+                            "refreshRate": 60.0,
+                            "x": 0,
+                            "y": 0,
+                            "scale": 1.0,
+                        }
+                    ]
+                )
                 self.assertTrue(res["success"])
                 self.assertEqual(res["applied_count"], 1)
                 mock_run.assert_called_once()
@@ -140,6 +147,7 @@ class MultiMonitorTests(unittest.TestCase):
         import argparse
 
         from poly_shell.commands.monitor_cmd import handle_monitor
+
         args_list = argparse.Namespace(action="list")
         self.assertEqual(handle_monitor(self.paths if hasattr(self, "paths") else None, args_list), 0)
 
@@ -148,7 +156,7 @@ class MultiMonitorTests(unittest.TestCase):
             with patch.object(MonitorService, "persist_configs", return_value=["/fake/monitors.lua"]):
                 args_apply = argparse.Namespace(
                     action="apply",
-                    payload='[{"name": "HDMI-A-1", "width": 1920, "height": 1080, "refreshRate": 60, "x": 1920, "y": 0, "scale": 1.0}]'
+                    payload='[{"name": "HDMI-A-1", "width": 1920, "height": 1080, "refreshRate": 60, "x": 1920, "y": 0, "scale": 1.0}]',
                 )
                 self.assertEqual(handle_monitor(None, args_apply), 0)
 
@@ -159,6 +167,87 @@ class MultiMonitorTests(unittest.TestCase):
             self.assertEqual(len(ws_cmds), 10)
             self.assertIn("1,monitor:DP-1", ws_cmds[0])
             self.assertIn("6,monitor:HDMI-A-1", ws_cmds[5])
+
+    def test_persist_configs_is_xdg_neutral_and_never_writes_repo_dotfiles(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from poly_shell.core.state import ROOT, Paths
+        from poly_shell.services.monitor_service import MonitorService
+
+        with tempfile.TemporaryDirectory() as tmp:
+            xdg_cfg = Path(tmp) / "xdg_config"
+            xdg_state = Path(tmp) / "xdg_state"
+            xdg_rt = Path(tmp) / "xdg_runtime"
+            paths = Paths(xdg_cfg / "poly-shell", xdg_state / "poly-shell", xdg_rt / "poly-shell")
+            hypr_conf = xdg_cfg / "hypr" / "hyprland.conf"
+            hypr_conf.parent.mkdir(parents=True, exist_ok=True)
+            hypr_conf.write_text("monitor = DP-1, 1920x1080@60, 0x0, 1\n", encoding="utf-8")
+
+            repo_conf = ROOT / "dotfiles" / "hypr" / ".config" / "hypr" / "hyprland.conf"
+            repo_before = repo_conf.read_text(encoding="utf-8") if repo_conf.exists() else None
+
+            srv = MonitorService(paths)
+            specs = [
+                {
+                    "name": "DP-1",
+                    "width": 2560,
+                    "height": 1440,
+                    "refresh_rate": 144.0,
+                    "x": 0,
+                    "y": 0,
+                    "scale": 1.25,
+                    "disabled": False,
+                },
+                {
+                    "name": "HDMI-A-1",
+                    "width": 1920,
+                    "height": 1080,
+                    "refresh_rate": 60.0,
+                    "x": 2560,
+                    "y": 0,
+                    "scale": 1.0,
+                    "disabled": True,
+                },
+            ]
+            persisted = srv.persist_configs(specs)
+            lua_out = xdg_cfg / "hypr" / "config" / "monitors.lua"
+            self.assertIn(str(lua_out), persisted)
+            self.assertIn(str(hypr_conf), persisted)
+            for item in persisted:
+                self.assertTrue(Path(item).is_relative_to(xdg_cfg))
+
+            lua_text = lua_out.read_text(encoding="utf-8")
+            self.assertIn('output = "DP-1"', lua_text)
+            self.assertIn('mode = "disable"', lua_text)
+
+            conf_text = hypr_conf.read_text(encoding="utf-8")
+            self.assertIn("monitor = DP-1, 2560x1440@144.0, 0x0, 1.25", conf_text)
+            self.assertIn("monitor = HDMI-A-1, disable", conf_text)
+            if repo_before is not None:
+                self.assertEqual(repo_conf.read_text(encoding="utf-8"), repo_before)
+
+            # Sway & Niri persistence under XDG_CONFIG_HOME
+            with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "sway", "SWAYSOCK": "/tmp/sway.sock"}, clear=False):
+                sway_persisted = srv._persist_wlroots_configs(specs)
+                sway_out = xdg_cfg / "sway" / "config.d" / "99-alpora-outputs.conf"
+                self.assertIn(str(sway_out), sway_persisted)
+                sway_text = sway_out.read_text(encoding="utf-8")
+                self.assertIn("output DP-1 mode 2560x1440@144.0Hz pos 0 0 scale 1.25", sway_text)
+                self.assertIn("output HDMI-A-1 disable", sway_text)
+
+            with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "niri", "NIRI_SOCKET": "/tmp/niri.sock"}, clear=False):
+                niri_persisted = srv._persist_wlroots_configs(specs)
+                niri_out = xdg_cfg / "niri" / "outputs.kdl"
+                self.assertIn(str(niri_out), niri_persisted)
+                niri_text = niri_out.read_text(encoding="utf-8")
+                self.assertIn('output "DP-1" {', niri_text)
+                self.assertIn('mode "2560x1440@144.0"', niri_text)
+                self.assertIn("scale 1.25", niri_text)
+                self.assertIn("position x=0 y=0", niri_text)
+                self.assertIn('output "HDMI-A-1" {\n    off\n}', niri_text)
 
 
 if __name__ == "__main__":

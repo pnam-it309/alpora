@@ -13,6 +13,10 @@ Singleton {
     property int subscribers: 0
     readonly property bool active: subscribers > 0
     property var cachedGroups: []
+    property var compositorWorkspaces: []
+    property var compositorClients: []
+    property var compositorMonitors: []
+    property bool _pendingMonitorSync: false
 
     // Multi-Compositor Detection (HAL)
     readonly property string compositor: {
@@ -31,6 +35,37 @@ Singleton {
         return "generic";
     }
     readonly property bool isHyprland: compositor === "hyprland"
+    readonly property int focusedWorkspaceId: {
+        if (isHyprland) return Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0;
+        const ws = compositorWorkspaces.find(w => w && w.active);
+        return ws ? Number(ws.id || 0) : 0;
+    }
+    readonly property string focusedMonitorName: {
+        if (isHyprland) return Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
+        const mon = compositorMonitors.find(m => m && m.focused);
+        if (mon && mon.name) return String(mon.name);
+        const ws = compositorWorkspaces.find(w => w && w.active && w.monitor);
+        if (ws) return String(ws.monitor);
+        return Quickshell.screens.length ? Quickshell.screens[0].name : "";
+    }
+
+    function activeWorkspaceForScreen(screenName: string): int {
+        if (isHyprland) {
+            const mon = screenName ? Hyprland.monitors.values.find(m => m && m.name === screenName) : null;
+            return mon && mon.activeWorkspace ? mon.activeWorkspace.id : 1;
+        }
+        const onScreen = screenName ? compositorWorkspaces.find(w => w && w.monitor === screenName && w.active) : null;
+        if (onScreen) return Number(onScreen.id || 1);
+        const anyActive = compositorWorkspaces.find(w => w && w.active);
+        return anyActive ? Number(anyActive.id || 1) : 1;
+    }
+
+    function isWorkspaceOccupied(workspaceId: int): bool {
+        if (isHyprland) {
+            return Hyprland.workspaces.values.some(item => item.id === workspaceId && item.toplevels.values.length > 0);
+        }
+        return compositorClients.some(c => c && Number(c.workspace_id || 0) === workspaceId);
+    }
 
     function focusWindowByApp(appClass: string, hyprCommand: string): void {
         if (compositor === "hyprland") {
@@ -101,9 +136,74 @@ Singleton {
         return groups.filter(g => g.pinned).concat(groups.filter(g => !g.pinned).sort((a, b) => a.name.localeCompare(b.name)));
     }
 
+    function buildGroupsFromClients(list: var): var {
+        const favorites = AppCatalog.pinnedIds.map(id => AppCatalog.entries.find(e => e.id === id)).filter(e => !!e);
+        const groups = favorites.map(e => ({id: e.id, entry: e, name: e.name, pinned: true, windows: [], active: false, urgent: false, hasMinimized: false}));
+        (Array.isArray(list) ? list : []).forEach(w => {
+            if (!w) return;
+            const app = w.class_name || w.app_id || w.class || "";
+            const entry = favorites.find(e => root.matches(e, app)) || AppCatalog.entries.find(e => root.matches(e, app));
+            const addr = String(w.address || w.id || "");
+            const id = entry ? entry.id : "window:" + (app || addr);
+            let g = groups.find(item => item.id === id);
+            if (!g) {
+                g = {id: id, entry: entry || null, name: entry ? entry.name : app || w.title || I18n.tr("dock.app_fallback"), pinned: false, windows: [], active: false, urgent: false, hasMinimized: false};
+                groups.push(g);
+            }
+            const focused = !!(w.focused || w.is_focused);
+            g.windows.push({
+                address: addr,
+                con_id: w.con_id !== undefined ? w.con_id : addr,
+                niri_id: w.niri_id !== undefined ? w.niri_id : addr,
+                workspace_id: Number(w.workspace_id || 0),
+                title: w.title || g.name,
+                minimized: false,
+                active: focused,
+                urgent: !!w.urgent,
+                order: 0
+            });
+            g.active = g.active || focused;
+            g.urgent = g.urgent || !!w.urgent;
+        });
+        return groups.filter(g => g.pinned).concat(groups.filter(g => !g.pinned).sort((a, b) => a.name.localeCompare(b.name)));
+    }
+
+    function refreshCompositorState(includeMonitors: bool): void {
+        if (isHyprland) return;
+        if (!IpcClient.socketConnected) {
+            if (active) {
+                if (compositor === "sway" && !swayWorker.running) swayWorker.running = true;
+                else if (compositor === "niri" && !niriWorker.running) niriWorker.running = true;
+            }
+            return;
+        }
+        IpcClient.request("compositor.workspaces", {}, (res, err) => {
+            if (!err && Array.isArray(res)) root.compositorWorkspaces = res;
+        });
+        IpcClient.request("compositor.clients", {}, (res, err) => {
+            if (!err && Array.isArray(res)) {
+                root.compositorClients = res;
+                if (root.active) root.cachedGroups = root.buildGroupsFromClients(res);
+            }
+        });
+        if (includeMonitors || compositorMonitors.length === 0) {
+            IpcClient.request("compositor.monitors", {}, (res, err) => {
+                if (!err && Array.isArray(res)) root.compositorMonitors = res;
+            });
+        }
+    }
+
+    function scheduleCompositorRefresh(includeMonitors: bool): void {
+        if (isHyprland) return;
+        if (includeMonitors) _pendingMonitorSync = true;
+        compositorRefresh.restart();
+    }
+
     function refresh(): void {
         if (compositor === "hyprland") {
             cachedGroups = computeGroups();
+        } else if (IpcClient.socketConnected) {
+            refreshCompositorState(false);
         } else if (compositor === "sway") {
             if (!swayWorker.running) swayWorker.running = true;
         } else if (compositor === "niri") {
@@ -151,9 +251,11 @@ Singleton {
         if (compositor === "hyprland") {
             Hyprland.dispatch("workspace " + id);
         } else if (compositor === "sway") {
-            Quickshell.execDetached(["swaymsg", "workspace", id]);
+            if (IpcClient.socketConnected) IpcClient.request("compositor.dispatch", {dispatcher: "workspace", arg: id}, null);
+            else Quickshell.execDetached(["swaymsg", "workspace", id]);
         } else if (compositor === "niri") {
-            Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", id]);
+            if (IpcClient.socketConnected) IpcClient.request("compositor.dispatch", {dispatcher: "focus-workspace", arg: id}, null);
+            else Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", id]);
         }
     }
 
@@ -166,6 +268,33 @@ Singleton {
                 lazyRefresh.restart();
             }
         }
+    }
+
+    Connections {
+        target: IpcClient
+        enabled: !root.isHyprland
+        function onSocketConnectedChanged(): void {
+            if (IpcClient.socketConnected) root.refreshCompositorState(true);
+        }
+        function onEventReceived(eventName: string, _eventData: var): void {
+            if (eventName.indexOf("compositor.") === 0) {
+                root.scheduleCompositorRefresh(/^compositor\.(sway_output|OutputsChanged|monitor)/.test(eventName));
+            }
+        }
+    }
+
+    Timer {
+        id: compositorRefresh
+        interval: 40
+        onTriggered: {
+            const mons = root._pendingMonitorSync;
+            root._pendingMonitorSync = false;
+            root.refreshCompositorState(mons);
+        }
+    }
+
+    Component.onCompleted: {
+        if (!root.isHyprland && IpcClient.socketConnected) root.refreshCompositorState(true);
     }
 
     Timer {

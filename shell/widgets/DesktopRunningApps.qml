@@ -110,7 +110,7 @@ DesktopWidgetCard {
         // The preview represents the first window title, so its close action targets
         // that window only. Other windows of the same application remain open.
         const address = String(app.windows[0].address || "");
-        return /^0x[0-9a-fA-F]+$/.test(address);
+        return WindowTracker.isHyprland ? /^0x[0-9a-fA-F]+$/.test(address) : address.length > 0;
     }
     function compactAppAction(app: var): void {
         if (!app || !app.windows || app.windows.length === 0) return;
@@ -145,7 +145,10 @@ DesktopWidgetCard {
                     if (!err && Array.isArray(res)) root.clients = res;
                     root.refreshProcesses();
                 });
-            } else { root.refreshProcesses(); }
+            } else {
+                root.clients = WindowTracker.compositorClients;
+                root.refreshProcesses();
+            }
             return;
         }
         if (Hyprland.toplevels && Hyprland.toplevels.values && Hyprland.toplevels.values.length > 0) {
@@ -197,11 +200,19 @@ DesktopWidgetCard {
         processReader.running = true;
     }
     function closeWindow(address: string): void {
-        if (!WindowTracker.isHyprland || !/^0x[0-9a-fA-F]+$/.test(String(address || ""))) return;
+        const addr = String(address || "");
+        if (!addr) return;
+        if (!WindowTracker.isHyprland) {
+            errorText = "";
+            WindowTracker.close({address: addr, con_id: addr, niri_id: addr});
+            refreshDelay.restart();
+            return;
+        }
+        if (!/^0x[0-9a-fA-F]+$/.test(addr)) return;
         errorText = "";
         Hyprland.dispatch(Hyprland.usingLua
-            ? 'hl.dsp.window.close({window="address:' + address + '"})'
-            : 'closewindow address:' + address);
+            ? 'hl.dsp.window.close({window="address:' + addr + '"})'
+            : 'closewindow address:' + addr);
         refreshDelay.restart();
     }
     function requestSignal(proc: var, force: bool): void {
@@ -240,6 +251,9 @@ DesktopWidgetCard {
     }
     Connections {
         target: IpcClient
+        function onSocketConnectedChanged(): void {
+            if (!WindowTracker.isHyprland && IpcClient.socketConnected) root.refresh();
+        }
         function onEventReceived(eventName, eventData): void {
             if (/^(openwindow|closewindow|movewindow|activewindow|workspace|focusedmon|windowtitle|windowtitlev2|configreloaded|compositor)/.test(eventName))
                 refreshDebounce.restart();

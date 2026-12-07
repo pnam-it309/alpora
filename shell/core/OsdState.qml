@@ -2,7 +2,6 @@ pragma Singleton
 import QtQuick
 import ".."
 import Quickshell
-import Quickshell.Hyprland
 
 Singleton {
     id: root
@@ -30,8 +29,7 @@ Singleton {
 
     function show(next: string, amount: real, silenced: bool): void {
         if (!["volume", "microphone", "brightness", "capslock", "numlock", "airplane"].includes(next) || !isFinite(amount)) return;
-        const monitor = Hyprland.focusedMonitor;
-        screenName = monitor ? monitor.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
+        screenName = WindowTracker.focusedMonitorName;
         kind = next;
         value = Math.max(0, amount);
         muted = silenced;
@@ -40,8 +38,7 @@ Singleton {
     }
 
     function showToggle(toggleKind: string, state: bool): void {
-        const monitor = Hyprland.focusedMonitor;
-        screenName = monitor ? monitor.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
+        screenName = WindowTracker.focusedMonitorName;
         kind = toggleKind;
         value = state ? 1.0 : 0.0;
         muted = !state;
