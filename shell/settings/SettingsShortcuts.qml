@@ -77,7 +77,7 @@ ColumnLayout {
                 id: sItem
                 required property string name
                 required property var keys
-                Layout.fillWidth: true; height: 44; radius: 9
+                Layout.fillWidth: true; implicitHeight: 44; radius: 9
                 color: Glass.tint(Session.surface, 0.40)
                 border.width: 1; border.color: Glass.tint(Session.accent, 0.12)
                 RowLayout {
@@ -93,6 +93,7 @@ ColumnLayout {
                         Repeater {
                             model: sItem.keys
                             Rectangle {
+                                id: keyBadge
                                 required property string modelData
                                 radius: 5; height: 24
                                 width: Math.max(26, kLabel.implicitWidth + 12)
@@ -100,7 +101,7 @@ ColumnLayout {
                                 border.width: 1; border.color: Glass.tint(Session.accent, 0.35)
                                 Text {
                                     id: kLabel; anchors.centerIn: parent
-                                    text: modelData; color: Session.accent
+                                    text: keyBadge.modelData; color: Session.accent
                                     font.family: Session.fontFamily; font.pixelSize: 11; font.weight: Font.DemiBold
                                 }
                             }

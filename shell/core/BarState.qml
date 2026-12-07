@@ -171,6 +171,8 @@ Singleton {
         if (WindowTracker.isHyprland && !keyboardReader.running) keyboardReader.running = true;
         if (!fcitxReader.running) fcitxReader.running = true;
     }
+    property bool fcitxAvailable: true
+    readonly property var fcitxTrayItem: trayItems.find(item => item && /fcitx/i.test(String(item.id || item.title || ""))) || null
     property int keyboardCodeCount: 1
     function nextLayout(): void {
         if (!layoutWriter.running) {
@@ -200,7 +202,7 @@ Singleton {
         target: Hyprland
         enabled: WindowTracker.isHyprland
         function onRawEvent(event): void {
-            if (["activelayout", "deviceadded", "deviceremoved"].includes(event.name)) layoutDebounce.restart();
+            if (["activelayout", "activewindow", "deviceadded", "deviceremoved"].includes(event.name)) layoutDebounce.restart();
         }
     }
     Timer { id: layoutDebounce; interval: 60; onTriggered: root.refreshLayout() }
@@ -234,21 +236,39 @@ Singleton {
             onStreamFinished: {
                 const state = text.trim();
                 if (state === "2") {
+                    root.fcitxAvailable = true;
                     root.layout = "VN";
                 } else if (state === "1") {
+                    root.fcitxAvailable = true;
                     if (root.keyboardCodeCount <= 1) root.layout = "EN";
                 }
             }
         }
-    }
-    Timer {
-        id: fcitxPoll
-        interval: 1200
-        running: true
-        repeat: true
-        onTriggered: {
-            if (!fcitxReader.running) fcitxReader.running = true;
+        onExited: exitCode => {
+            if (exitCode !== 0) root.fcitxAvailable = false;
         }
+    }
+    // Monitor Fcitx5 D-Bus lifecycle/config signals and tray icon state instead
+    // of spawning fcitx5-remote in a fixed 1.2 s polling loop while idle.
+    Process {
+        command: ["gdbus", "monitor", "--session", "--dest", "org.fcitx.Fcitx5", "--object-path", "/controller"]
+        running: true
+        stdout: SplitParser {
+            onRead: data => {
+                if (data.includes("owned by")) {
+                    root.fcitxAvailable = true;
+                    layoutDebounce.restart();
+                } else if (data.includes("InputMethodGroupsChanged") || data.includes("PropertiesChanged")) {
+                    layoutDebounce.restart();
+                }
+            }
+        }
+    }
+    Connections {
+        target: root.fcitxTrayItem
+        ignoreUnknownSignals: true
+        function onIconChanged(): void { layoutDebounce.restart(); }
+        function onTooltipTitleChanged(): void { layoutDebounce.restart(); }
     }
     Process {
         id: layoutWriter
@@ -262,6 +282,8 @@ Singleton {
         function onEventReceived(eventName: string, eventData: var): void {
             if (eventName === "notifications.updated" && eventData && eventData.action === "clear" && !eventData.app) {
                 root.hideLocalHistory();
+            } else if (/^(activewindow|activelayout|compositor\.)/.test(eventName)) {
+                layoutDebounce.restart();
             }
         }
     }

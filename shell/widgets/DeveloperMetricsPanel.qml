@@ -24,7 +24,9 @@ Scope {
         return DeveloperMetricsState.formatBytes(used * 1048576) + (typeof total === "number" ? " / " + DeveloperMetricsState.formatBytes(total * 1048576) : "")
     }
 
+    // qmllint disable uncreatable-type
     PanelWindow {
+        // qmllint enable uncreatable-type
         id: window
         screen: root.modelData
         anchors { top: true; bottom: true; left: true; right: true }

@@ -22,7 +22,9 @@ ShellRoot {
     Variants {
         model: Quickshell.screens
 
+        // qmllint disable uncreatable-type
         PanelWindow {
+            // qmllint enable uncreatable-type
             id: demoWindow
             required property var modelData
             screen: modelData
@@ -152,8 +154,8 @@ ShellRoot {
                                     Rectangle {
                                         id: targetPanel
                                         Layout.alignment: Qt.AlignHCenter
-                                        width: 280
-                                        height: 140
+                                        Layout.preferredWidth: 280
+                                        Layout.preferredHeight: 140
                                         radius: 14
                                         color: Glass.tint(Session.surface, 0.9)
                                         border.width: 1
@@ -162,8 +164,8 @@ ShellRoot {
                                         transform: [
                                             Translate { y: (1 - root.animationProgress) * (root.activeStudy === "spring" ? -40 : -20) },
                                             Scale {
-                                                x: root.activeStudy === "pop" ? (0.9 + 0.1 * root.animationProgress) : 1
-                                                y: root.activeStudy === "pop" ? (0.9 + 0.1 * root.animationProgress) : 1
+                                                xScale: root.activeStudy === "pop" ? (0.9 + 0.1 * root.animationProgress) : 1
+                                                yScale: root.activeStudy === "pop" ? (0.9 + 0.1 * root.animationProgress) : 1
                                             }
                                         ]
 

@@ -166,14 +166,14 @@ def kill_process(pid: int, sig: int = 15) -> bool:
         os.kill(pid, sig)
         _proc_cache.clear()
         return True
-    except ProcessLookupError:
-        raise ConfigError(f"Process {pid} not found")
-    except PermissionError:
+    except ProcessLookupError as exc:
+        raise ConfigError(f"Process {pid} not found") from exc
+    except PermissionError as exc:
         res = SafeRunner.run(["kill", f"-{sig}", str(pid)])
         if res.returncode == 0:
             _proc_cache.clear()
             return True
-        raise ConfigError(f"Permission denied to terminate PID {pid}")
+        raise ConfigError(f"Permission denied to terminate PID {pid}") from exc
 
 
 def get_performance_data() -> dict[str, Any]:

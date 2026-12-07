@@ -9,6 +9,7 @@ import Quickshell.Networking
 ColumnLayout {
     id: root
     required property var popup
+    readonly property var passwordInput: passwordSubpage.passwordInput
     spacing: 12
     opacity: popup.pageMotion.opacity
     transformOrigin: Item.Top
@@ -245,6 +246,7 @@ ColumnLayout {
 
     // Password connection subpage
     QuickPasswordSubpage {
+        id: passwordSubpage
         visible: root.popup.page === "password"
         popup: root.popup
     }

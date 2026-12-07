@@ -93,7 +93,7 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Glass.tint(Session.foreground, 0.08)
         }
 
@@ -104,7 +104,7 @@ Rectangle {
             RowLayout {
                 spacing: 5
                 Rectangle {
-                    width: 6; height: 6; radius: 3
+                    Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3
                     color: root.waylandActive ? Session.accent : Glass.tint(Session.foreground, 0.4)
                 }
                 Text {
@@ -120,7 +120,7 @@ Rectangle {
             RowLayout {
                 spacing: 5
                 Rectangle {
-                    width: 6; height: 6; radius: 3
+                    Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3
                     color: root.firewallActive ? Session.accent : Glass.tint(Session.foreground, 0.4)
                 }
                 Text {
@@ -136,7 +136,7 @@ Rectangle {
             RowLayout {
                 spacing: 5
                 Rectangle {
-                    width: 6; height: 6; radius: 3
+                    Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3
                     color: Session.accent
                 }
                 Text {

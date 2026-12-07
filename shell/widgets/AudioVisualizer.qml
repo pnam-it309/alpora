@@ -1,5 +1,7 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
+pragma ComponentBehavior: Bound
 import QtQuick.Layouts
 import Quickshell
 

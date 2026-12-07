@@ -357,7 +357,7 @@ def _safe_contained_path(target: Path, base: Path, error_message: str) -> Path:
             raise ConfigError(error_message)
     except AttributeError:
         if not str(resolved_target).startswith(str(resolved_base)):
-            raise ConfigError(error_message)
+            raise ConfigError(error_message) from None
     return resolved_target
 
 

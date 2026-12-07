@@ -1,18 +1,16 @@
 """Small adapters for desktop tools without QML service bindings."""
 import json
-import math
 import os
 import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
-import uuid
 from pathlib import Path
 
 from ..adapters.base import SafeRunner
 from ..core.state import (
-    ROOT,
     ConfigError,
     atomic_json,
     read_object,
@@ -22,6 +20,8 @@ from ..core.state import (
     validate_font_name,
     validate_touchpad_payload,
 )
+from .desktop_wallpaper import apply_animated_wallpaper, apply_wallpaper
+from .desktop_wallpaper import validate_transition as validate_transition
 from .network_controls import connect_wifi, hotspot_status, set_hotspot
 from .radios_power import power_status, radio_status, set_airplane, set_profile
 from .systemd import (
@@ -359,131 +359,17 @@ def wallpaper(paths, image=None, *, reset=False):
         return _wallpaper(paths, image, reset=reset)
 
 
-def validate_transition(value):
-    if value is None:
-        return None
-    if value == 'fade' or (isinstance(value, dict) and value.get('type') == 'fade'):
-        return {'type': 'fade'}
-    if not isinstance(value, dict) or set(value) != {'x', 'y'}:
-        raise ConfigError('Invalid wallpaper origin point')
-    for coordinate in value.values():
-        if type(coordinate) not in (int, float) or not math.isfinite(coordinate) or not 0 <= coordinate <= 1:
-            raise ConfigError('Wallpaper origin point must be inside screen')
-    return value
-
-
 def _animated_wallpaper(paths, image, saved, transition, seed=None):
-    def executable(name):
-        local = Path.home() / '.local/bin' / name
-        return shutil.which(name) or (str(local) if local.is_file() else None)
-    client = executable('awww') or executable('swww')
-    daemon = executable('awww-daemon') or executable('swww-daemon')
-    if not client or not daemon:
-        raise ConfigError('awww (or swww) required for wallpaper animation')
-    def send(image_path, origin=None):
-        transition_type = 'none'
-        if origin:
-            if isinstance(origin, dict) and origin.get('type') == 'fade':
-                transition_type = 'fade'
-            elif isinstance(origin, dict) and 'x' in origin:
-                transition_type = 'grow'
-        args = [client, 'img', str(image_path), '--resize', 'crop',
-                '--transition-type', transition_type]
-        if transition_type == 'grow':
-            # Explicit decimals distinguish relative coordinates from pixel values.
-            args += ['--transition-pos', f"{origin['x']:.6f},{origin['y']:.6f}", '--invert-y',
-                     '--transition-duration', '1.4', '--transition-fps', '60',
-                     '--transition-bezier', '0.22,0.8,0.22,1']
-        elif transition_type == 'fade':
-            args += ['--transition-duration', '0.25', '--transition-fps', '60']
-        command(args)
-    started = False
-    if command([client, 'query'], check=False).returncode:
-        launch = build_systemd_run_command(
-            'poly-shell-animated-wallpaper',
-            [daemon, '--no-cache'],
-            slice_name='session.slice',
-            part_of_graphical=True,
-            env=forward_session_env(WALLPAPER_ENV_KEYS),
-        )
-        command(launch)
-        started = True
-        for _ in range(40):
-            if not command([client, 'query'], check=False).returncode:
-                break
-            time.sleep(.05)
-        else:
-            command(['systemctl', '--user', 'stop', 'poly-shell-animated-wallpaper'], check=False)
-            raise ConfigError('Failed to start wallpaper animation')
-    old_image = seed or saved.get('image')
-    uid_str = str(os.getuid()) if hasattr(os, 'getuid') else '1000'
-    previous = command(['pgrep', '-u', uid_str, '-x', 'swaybg'], check=False)
-    try:
-        if (started or seed is not None) and old_image and Path(old_image).is_file():
-            send(old_image)
-        send(image, transition)
-        atomic_json(paths.config / 'wallpaper.json', {'image': str(image), 'renderer': 'animated'})
-    except Exception:
-        if started:
-            command(['systemctl', '--user', 'stop', 'poly-shell-animated-wallpaper'], check=False)
-        elif old_image and Path(old_image).is_file():
-            send(old_image)
-        raise
-    for value in previous.stdout.split():
-        try:
-            os.kill(int(value), signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+    return apply_animated_wallpaper(sys.modules[__name__], paths, image, saved, transition, seed)
 
 
 def _wallpaper(paths, image=None, *, reset=False, quiet=False, transition=None, seed=None):
-    transition = validate_transition(transition)
-    preference = paths.config / 'wallpaper.json'
-    previous_saved = read_object(preference) if preference.exists() else {}
-    saved = read_object(preference) if preference.exists() and not reset and image is None else {}
-    image = Path(image or saved.get('image') or ROOT / 'assets/wallpapers/alpine-dawn.png').expanduser().resolve()
-    if image.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') or not image.is_file():
-        raise ConfigError('Select an existing PNG, JPG, or WebP image')
-    if not image.exists():
-        raise ConfigError(f'Wallpaper is missing: {image}')
-    if transition is not None or previous_saved.get('renderer') == 'animated':
-        from ..core.state import settings_for
-        if settings_for(paths).get('reducedMotion'):
-            transition = None
-        try:
-            _animated_wallpaper(paths, image, previous_saved, transition, seed)
-            return
-        except ConfigError:
-            # Fallback to static wallpaper when animated renderer (awww/swww) is not available
-            pass
-    uid_str = str(os.getuid()) if hasattr(os, 'getuid') else '1000'
-    previous = command(['pgrep', '-u', uid_str, '-x', 'swaybg'], check=False)
-    # A detached child still belongs to the settings service's cgroup. Give the
-    # renderer its own session.slice unit so closing settings cannot kill it
-    # and app-tier OOM pressure targets apps before desktop chrome.
-    unit = 'poly-shell-wallpaper-' + uuid.uuid4().hex
-    launch = build_systemd_run_command(
-        unit,
-        ['swaybg', '-i', str(image), '-m', 'fill'],
-        slice_name='session.slice',
-        part_of_graphical=True,
-        description='Poly Shell Wallpaper',
-        env=forward_session_env(WALLPAPER_ENV_KEYS),
+    return apply_wallpaper(
+        sys.modules[__name__],
+        paths,
+        image,
+        reset=reset,
+        quiet=quiet,
+        transition=transition,
+        seed=seed,
     )
-    command(launch)
-    try:
-        time.sleep(.25)
-        active = command(['systemctl', '--user', 'is-active', '--quiet', unit], check=False)
-        if active.returncode:
-            raise ConfigError('Failed to start wallpaper; previous background preserved. '
-                              'Details: journalctl --user -u ' + unit)
-        atomic_json(preference, {'image': str(image)})
-    except Exception:
-        command(['systemctl', '--user', 'stop', unit], check=False)
-        raise
-    for value in previous.stdout.split():
-        try:
-            os.kill(int(value), signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-    if not quiet: print(f'Static wallpaper: {image}')

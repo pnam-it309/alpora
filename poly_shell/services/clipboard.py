@@ -202,4 +202,4 @@ if __name__ == '__main__':
     try: main()
     except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
         print(str(error), file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from error

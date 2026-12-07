@@ -6,7 +6,9 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 
+// qmllint disable uncreatable-type
 PanelWindow {
+    // qmllint enable uncreatable-type
     id: pipWindow
     required property var modelData
     screen: modelData
@@ -17,10 +19,12 @@ PanelWindow {
         left: false
         right: true
     }
+    // qmllint disable missing-property
     margins {
         bottom: 40
         right: 24
     }
+    // qmllint enable missing-property
 
     width: Math.max(280, Math.min(800, VideoPipState.pipWidth))
     height: Math.max(180, Math.min(900, VideoPipState.pipHeight))
@@ -56,8 +60,8 @@ PanelWindow {
 
                 Icon {
                     name: "video"
-                    width: 18
-                    height: 18
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
                     color: Session.accent
                 }
 
@@ -73,8 +77,8 @@ PanelWindow {
 
                 // Aspect Ratio Toggle: 9:16 (Shorts/TikTok) <-> 16:9 (YouTube)
                 Rectangle {
-                    width: 62
-                    height: 24
+                    Layout.preferredWidth: 62
+                    Layout.preferredHeight: 24
                     radius: 12
                     color: Glass.tint(Session.surface, 0.6)
                     border.width: 1
@@ -91,8 +95,8 @@ PanelWindow {
                         spacing: 4
                         Icon {
                             name: VideoPipState.mode === "vertical" ? "devices" : "monitor"
-                            width: 12
-                            height: 12
+                            Layout.preferredWidth: 12
+                            Layout.preferredHeight: 12
                             color: Session.foreground
                         }
                         Text {
@@ -111,6 +115,7 @@ PanelWindow {
                     Repeater {
                         model: ["S", "M", "L"]
                         Rectangle {
+                            id: sizePresetChip
                             required property string modelData
                             width: 20
                             height: 24
@@ -122,12 +127,12 @@ PanelWindow {
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: VideoPipState.setSizePreset(modelData)
+                                onClicked: VideoPipState.setSizePreset(sizePresetChip.modelData)
                             }
 
                             Text {
                                 anchors.centerIn: parent
-                                text: modelData
+                                text: sizePresetChip.modelData
                                 color: Session.muted
                                 font.family: Session.fontFamily
                                 font.pixelSize: 10
@@ -139,8 +144,8 @@ PanelWindow {
 
                 // Launch external floating browser window
                 Rectangle {
-                    width: 24
-                    height: 24
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
                     radius: 12
                     color: Glass.tint(Session.surface, 0.5)
                     border.width: 1
@@ -163,8 +168,8 @@ PanelWindow {
 
                 // Close Button
                 Rectangle {
-                    width: 24
-                    height: 24
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
                     radius: 12
                     color: Glass.tint(Session.surface, 0.5)
                     border.width: 1
@@ -199,36 +204,37 @@ PanelWindow {
                     ]
 
                     Rectangle {
+                        id: platformPill
                         required property var modelData
                         Layout.fillWidth: true
-                        height: 28
+                        Layout.preferredHeight: 28
                         radius: 8
-                        color: VideoPipState.targetApp === modelData.key
+                        color: VideoPipState.targetApp === platformPill.modelData.key
                             ? Glass.tint(Session.accent, 0.35)
                             : Glass.tint(Session.surface, 0.5)
                         border.width: 1
-                        border.color: VideoPipState.targetApp === modelData.key
+                        border.color: VideoPipState.targetApp === platformPill.modelData.key
                             ? Session.accent
                             : Glass.tint(Session.foreground, 0.12)
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: VideoPipState.openApp(modelData.key)
+                            onClicked: VideoPipState.openApp(platformPill.modelData.key)
                         }
 
                         RowLayout {
                             anchors.centerIn: parent
                             spacing: 5
                             Icon {
-                                name: modelData.icon
-                                width: 13
-                                height: 13
-                                color: VideoPipState.targetApp === modelData.key ? Session.foreground : Session.muted
+                                name: platformPill.modelData.icon
+                                Layout.preferredWidth: 13
+                                Layout.preferredHeight: 13
+                                color: VideoPipState.targetApp === platformPill.modelData.key ? Session.foreground : Session.muted
                             }
                             Text {
-                                text: modelData.label
-                                color: VideoPipState.targetApp === modelData.key ? Session.foreground : Session.muted
+                                text: platformPill.modelData.label
+                                color: VideoPipState.targetApp === platformPill.modelData.key ? Session.foreground : Session.muted
                                 font.family: Session.fontFamily
                                 font.pixelSize: 11
                                 font.weight: Font.Medium
@@ -315,8 +321,8 @@ PanelWindow {
                     Icon {
                         Layout.alignment: Qt.AlignHCenter
                         name: "video"
-                        width: 42
-                        height: 42
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 42
                         color: Session.accent
                     }
 
@@ -382,8 +388,8 @@ PanelWindow {
 
                 // Interactive Corner Resize Grip Handle
                 Rectangle {
-                    width: 18
-                    height: 18
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
                     radius: 4
                     color: Glass.tint(Session.foreground, 0.12)
 
