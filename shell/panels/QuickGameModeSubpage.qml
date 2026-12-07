@@ -6,7 +6,14 @@ import QtQuick.Layouts
 ColumnLayout {
     id: root
     required property var popup
+    property bool autoGameMode: true
     spacing: 12
+
+    Component.onCompleted: {
+        IpcClient.request("gamemode.auto", {}, (res, err) => {
+            if (!err && res && typeof res.enabled === "boolean") root.autoGameMode = res.enabled;
+        });
+    }
 
     Text {
         Layout.fillWidth: true
@@ -25,6 +32,41 @@ ColumnLayout {
         active: !!Desktop.data.gameMode
         enabled: !Desktop.changingSettings
         onClicked: Desktop.request("gamemode", Desktop.data.gameMode ? "off" : "on")
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        Text {
+            Layout.fillWidth: true
+            text: I18n.tr("gamemode.auto_label")
+            color: Session.foreground
+            font.family: Session.fontFamily
+            font.pixelSize: 12
+        }
+        SettingsToggle {
+            checked: root.autoGameMode
+            Accessible.name: I18n.tr("gamemode.auto_label")
+            onToggled: {
+                root.autoGameMode = checked;
+                IpcClient.request("gamemode.auto", { enabled: checked }, (_r, _e) => {});
+            }
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        Text {
+            Layout.fillWidth: true
+            text: I18n.tr("gamemode.hud_label")
+            color: Session.foreground
+            font.family: Session.fontFamily
+            font.pixelSize: 12
+        }
+        SettingsToggle {
+            checked: Desktop.gameHudEnabled
+            Accessible.name: I18n.tr("gamemode.hud_label")
+            onToggled: Desktop.gameHudEnabled = checked
+        }
     }
 
     Rectangle {

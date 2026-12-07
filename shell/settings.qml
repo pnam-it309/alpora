@@ -59,9 +59,11 @@ ShellRoot {
         id: geometryRestore
         interval: 0
         onTriggered: {
-            Hyprland.dispatch('hl.dsp.window.fullscreen_state({window="class:^poly-shell-settings$",action="set",internal=0,client=0})');
-            Hyprland.dispatch('hl.dsp.window.float({window="class:^poly-shell-settings$",action="set"})');
-            Hyprland.dispatch('hl.dsp.window.resize({window="class:^poly-shell-settings$",x=1100,y=800,relative=false})');
+            if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) {
+                Hyprland.dispatch('hl.dsp.window.fullscreen_state({window="class:^poly-shell-settings$",action="set",internal=0,client=0})');
+                Hyprland.dispatch('hl.dsp.window.float({window="class:^poly-shell-settings$",action="set"})');
+                Hyprland.dispatch('hl.dsp.window.resize({window="class:^poly-shell-settings$",x=1100,y=800,relative=false})');
+            }
             settingsWindow.maximized = false;
             settingsWindow.fullscreen = false;
             geometryCooldown.restart();
@@ -105,7 +107,7 @@ ShellRoot {
     }
     Process {
         id: monitorReader
-        command: ["hyprctl", "-j", "monitors"]
+        command: [Session.controller, "monitor", "list"]
         stdout: StdioCollector { onStreamFinished: { try { root.monitors = JSON.parse(text); } catch (_) { root.statusMessage = I18n.tr("settings.error_read_monitors"); } } }
     }
     Connections {
@@ -113,7 +115,7 @@ ShellRoot {
         enabled: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         function onRawEvent(event): void { if (["monitoradded", "monitoraddedv2", "monitorremoved", "configreloaded"].includes(event.name)) monitorRefresh.restart(); }
     }
-    Timer { id: monitorRefresh; interval: 150; onTriggered: if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !monitorReader.running) monitorReader.running = true }
+    Timer { id: monitorRefresh; interval: 150; onTriggered: if (!monitorReader.running) monitorReader.running = true }
     Timer { interval: 5000; repeat: true; running: settingsWindow.visible && !settingsWindow.minimized; onTriggered: Desktop.request("status", "") }
     Process {
         id: wallpaperWriter
@@ -127,7 +129,7 @@ ShellRoot {
         nameFilters: [I18n.tr("theme.image_filter")]
         onAccepted: ThemeState.importImage(decodeURIComponent(String(selectedFile).replace(/^file:\/\//, "")))
     }
-    Component.onCompleted: { if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) monitorReader.running = true; Desktop.request("status", ""); }
+    Component.onCompleted: { monitorReader.running = true; Desktop.request("status", ""); }
     // qmllint disable uncreatable-type
     FloatingWindow {
         // qmllint enable uncreatable-type

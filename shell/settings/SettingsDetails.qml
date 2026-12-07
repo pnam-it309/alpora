@@ -5,6 +5,7 @@ import "../logic/StatusLogic.js" as StatusLogic
 import "../theme" as PolyTheme
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Networking
 
 ScrollView {
@@ -219,11 +220,29 @@ ScrollView {
                 font.family: Session.fontFamily
                 font.pixelSize: 13
             }
-            AppearanceButton {
-                text: I18n.tr("bluetooth.connect_new")
-                symbol: "plus"
-                enabled: Session.bluetoothEnabled
-                onClicked: root.terminal(["bluetoothctl"])
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                AppearanceButton {
+                    text: I18n.tr("bluetooth.pair_device")
+                    symbol: "bluetooth"
+                    primary: true
+                    enabled: Session.bluetoothEnabled
+                    onClicked: {
+                        const shellRoot = Quickshell.env("POLY_SHELL_ROOT");
+                        if (shellRoot) {
+                            Quickshell.execDetached(["quickshell", "ipc", "--path", shellRoot + "/shell/shell.qml", "call", "quick-settings", "navigate", "bluetooth-pair"]);
+                        } else {
+                            root.terminal(["bluetoothctl"]);
+                        }
+                    }
+                }
+                AppearanceButton {
+                    text: I18n.tr("bluetooth.connect_new")
+                    symbol: "terminal"
+                    enabled: Session.bluetoothEnabled
+                    onClicked: root.terminal(["bluetoothctl"])
+                }
             }
         }
         SettingsMonitorsPage {

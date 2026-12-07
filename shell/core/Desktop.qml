@@ -7,6 +7,7 @@ Singleton {
     id: root
     property var data: ({ brightness: 100, brightnessAvailable: false, dnd: false, dndAvailable: false, nightLight: false, nightLightAvailable: false, powerProfilesAvailable: false, powerProfiles: [], powerProfile: "", powerDegraded: "", airplaneAvailable: false, airplane: false, airplaneHardwareBlocked: false, airplaneManaged: false, hotspotAvailable: false, hotspot: false, hotspotSsid: "Alpora-Hotspot", hotspotPassword: "", hotspotClients: 0, gameMode: false, phoneAvailable: false })
     property string error: ""
+    property bool gameHudEnabled: true
     readonly property bool changingSettings: IpcClient.busy
 
     readonly property var validActions: ["status", "brightness", "dnd", "nightlight", "bluetooth", "power-profile", "airplane", "hotspot", "wifi-connect", "ui-scale", "touchpad", "font", "caffeine", "gamemode", "phone", "locale"]
@@ -68,6 +69,13 @@ Singleton {
         repeat: true
         running: Session.quickSettingsOpen
         onTriggered: if (!IpcClient.busy) root.request("status", "")
+    }
+
+    Connections {
+        target: IpcClient
+        function onEventReceived(eventName: string, _eventData: var): void {
+            if (eventName === "gamemode.updated") root.request("status", "");
+        }
     }
 
     Component.onCompleted: root.request("status", "")

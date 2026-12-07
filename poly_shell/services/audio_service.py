@@ -44,3 +44,9 @@ class AudioService(BaseService):
     def player_control(self, action: str) -> bool:
         return self._adapter.player_control(action)
 
+    def list_card_profiles(self) -> list[dict]:
+        return self._adapter.list_card_profiles()
+
+    def set_card_profile(self, card_name: str, profile_name: str) -> bool:
+        return self._adapter.set_card_profile(card_name, profile_name)
+

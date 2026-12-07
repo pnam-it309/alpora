@@ -59,7 +59,11 @@ PanelWindow {
     function closePreviewOutside(): void {
         // Native focus changes can deliver leave before enter on another surface.
         // Confirm the pointer once, rather than adding a timed hover delay.
-        if (WindowTracker.isHyprland && ((opened && (preview || pointerDismissArmed) && !pointerInside) || barWindow.launcherPreviewBlocked) && !pointerCheck.running) pointerCheck.running = true;
+        if (!WindowTracker.isHyprland) {
+            if (opened && (preview || pointerDismissArmed) && !pointerInside) close();
+            return;
+        }
+        if (((opened && (preview || pointerDismissArmed) && !pointerInside) || barWindow.launcherPreviewBlocked) && !pointerCheck.running) pointerCheck.running = true;
     }
     function confirmPreviewOutside(text: string): void {
         try {

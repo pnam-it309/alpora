@@ -58,6 +58,21 @@ Device 00:1B:66:AA:BB:CC Keychron K2
         self.assertEqual(devices[1]["name"], "Keychron K2")
 
     @patch("poly_shell.adapters.base.SafeRunner.run")
+    @patch("poly_shell.adapters.base.SafeRunner.is_available", return_value=True)
+    def test_list_devices_distinguishes_paired_vs_discovered(self, _mock_avail, mock_run):
+        all_proc = MagicMock(
+            returncode=0,
+            stdout="Device 88:C9:E8:12:34:56 Sony WH-1000XM4\nDevice AA:BB:CC:DD:EE:FF Guest Buds\n",
+        )
+        paired_proc = MagicMock(returncode=0, stdout="Device 88:C9:E8:12:34:56 Sony WH-1000XM4\n")
+        mock_run.side_effect = [all_proc, paired_proc]
+
+        devices = BluetoothService.list_devices()
+        self.assertEqual(len(devices), 2)
+        self.assertTrue(devices[0]["paired"])
+        self.assertFalse(devices[1]["paired"])
+
+    @patch("poly_shell.adapters.base.SafeRunner.run")
     @patch("poly_shell.adapters.base.SafeRunner.is_available")
     def test_pair_and_connect(self, mock_avail, mock_run):
         mock_avail.return_value = True

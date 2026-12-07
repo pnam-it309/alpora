@@ -98,7 +98,11 @@ PanelWindow {
         function startMotionTrace(): void { body.startTrace(); }
         function stopMotionTrace(): string { return JSON.stringify(body.finishTrace()); }
         function navigate(page: string): bool {
-            if (!popup.opened || !["main", "wifi", "bluetooth", "bluetooth-pair", "output", "input", "settings", "power", "nightlight", "dnd", "profiles", "airplane", "hotspot", "password", "gamemode"].includes(page)) return false;
+            if (!["main", "wifi", "bluetooth", "bluetooth-pair", "output", "input", "settings", "power", "nightlight", "dnd", "profiles", "airplane", "hotspot", "password", "gamemode"].includes(page)) return false;
+            if (!popup.opened) {
+                if (Quickshell.screens.length > 0 && popup.modelData && popup.modelData.name !== Quickshell.screens[0].name) return false;
+                BarState.previewQuick(popup.modelData ? popup.modelData.name : "");
+            }
             BarState.expandQuick(); popup.page = page; return true;
         }
     }

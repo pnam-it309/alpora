@@ -16,6 +16,28 @@ ScrollView {
 
     function runAction(args: var): void {
         if (actionRunner.running) return;
+        if (IpcClient.socketConnected) {
+            const sub = args[0] || "";
+            const act = args[1] || "";
+            const rpcMap = {
+                "memory:status": ["memory.status", {}],
+                "memory:drop": ["memory.drop", {}],
+                "memory:eco": ["memory.eco", {}],
+                "storage:status": ["storage.overview", {}],
+                "storage:clean": ["storage.clean", {}],
+                "snapshot:list": ["snapshot.list", {}],
+                "snapshot:create": ["snapshot.create", { description: args[2] || "ALPORA Settings Manual Backup" }]
+            };
+            const key = sub + ":" + act;
+            if (rpcMap[key]) {
+                root.busy = true;
+                IpcClient.request(rpcMap[key][0], rpcMap[key][1], (res, err) => {
+                    root.busy = false;
+                    root.commandOutput = err || JSON.stringify(res, null, 2);
+                });
+                return;
+            }
+        }
         root.busy = true;
         actionRunner.command = [Session.controller].concat(args);
         actionRunner.running = true;
@@ -161,6 +183,36 @@ ScrollView {
                     onClicked: root.runAction(["windows-drives", "list"])
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                TextField {
+                    id: moveSrcField
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("settings.storage_move_src")
+                    color: Session.foreground
+                    background: Rectangle { radius: 8; color: Session.surface; border.width: 1; border.color: moveSrcField.activeFocus ? Session.accent : Glass.tint(Session.foreground, 0.2) }
+                }
+                TextField {
+                    id: moveDstField
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("settings.storage_move_dst")
+                    color: Session.foreground
+                    background: Rectangle { radius: 8; color: Session.surface; border.width: 1; border.color: moveDstField.activeFocus ? Session.accent : Glass.tint(Session.foreground, 0.2) }
+                }
+                AppearanceButton {
+                    text: I18n.tr("settings.storage_move_btn")
+                    symbol: "folder"
+                    enabled: !root.busy && moveSrcField.text.trim().length > 0 && moveDstField.text.trim().length > 0
+                    onClicked: {
+                        root.busy = true;
+                        IpcClient.request("storage.move", { source: moveSrcField.text.trim(), target: moveDstField.text.trim() }, (res, err) => {
+                            root.busy = false;
+                            root.commandOutput = err || JSON.stringify(res, null, 2);
+                        });
+                    }
+                }
+            }
         }
 
         // 3. Btrfs Instant System Snapshots & Rollback
@@ -209,7 +261,31 @@ ScrollView {
                     enabled: !root.busy
                     onClicked: root.runAction(["snapshot", "create", "ALPORA Settings Manual Backup"])
                 }
+                TextField {
+                    id: snapIdField
+                    Layout.preferredWidth: 90
+                    placeholderText: "#ID"
+                    color: Session.foreground
+                    background: Rectangle { radius: 8; color: Session.surface; border.width: 1; border.color: snapIdField.activeFocus ? Session.accent : Glass.tint(Session.foreground, 0.2) }
+                }
+                AppearanceButton {
+                    text: I18n.tr("settings.snapshot_delete_btn")
+                    symbol: "delete"
+                    enabled: !root.busy && /^\d+$/.test(snapIdField.text.trim())
+                    onClicked: {
+                        root.busy = true;
+                        IpcClient.request("snapshot.delete", { id: parseInt(snapIdField.text.trim(), 10) }, (res, err) => {
+                            root.busy = false;
+                            root.commandOutput = err || JSON.stringify(res, null, 2);
+                        });
+                    }
+                }
             }
+        }
+
+        SettingsFileInspectorCard {
+            Layout.fillWidth: true
+            onReportGenerated: reportText => { root.commandOutput = reportText; }
         }
 
         // Live Output Terminal Console inside Settings

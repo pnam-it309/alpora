@@ -43,7 +43,9 @@ class FileInspectorService:
     @staticmethod
     def inspect(target_path: str, compute_hashes: bool = True) -> dict[str, Any]:
         """Inspect file or directory metadata, sizes, permissions and checksums."""
-        path = Path(target_path).expanduser().resolve()
+        if not isinstance(target_path, str) or not target_path.strip() or any(c in target_path for c in "\x00\r\n"):
+            return {"exists": False, "error": "Invalid target path"}
+        path = Path(target_path.strip()).expanduser().resolve()
         if not path.exists():
             return {"exists": False, "error": f"Không tìm thấy tệp hoặc thư mục: {path}"}
 

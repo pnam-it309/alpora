@@ -17,8 +17,8 @@ ColumnLayout {
     spacing: 10
 
     function refreshDevices(): void {
-        IpcClient.request("bluetooth.devices", {}, function(ok, res) {
-            if (ok && Array.isArray(res)) {
+        IpcClient.request("bluetooth.devices", {}, function(res, err) {
+            if (!err && Array.isArray(res)) {
                 root.devices = res;
             }
         });
@@ -81,9 +81,9 @@ ColumnLayout {
             const targetMac = root.selectedDevice.mac;
             root.pairingInProgress = true;
             root.errorMessage = "";
-            IpcClient.request("bluetooth.pair", { mac: targetMac, pin: pin }, function(ok, res) {
+            IpcClient.request("bluetooth.pair", { mac: targetMac, pin: pin }, function(res, err) {
                 root.pairingInProgress = false;
-                if (ok && res && res.success) {
+                if (!err && res && res.success) {
                     IpcClient.request("bluetooth.trust", { mac: targetMac }, function() {
                         IpcClient.request("bluetooth.connect", { mac: targetMac }, function() {
                             root.selectedDevice = null;
@@ -91,7 +91,7 @@ ColumnLayout {
                         });
                     });
                 } else {
-                    root.errorMessage = (res && res.error) ? res.error : I18n.tr("common.failed");
+                    root.errorMessage = (res && res.error) || err || I18n.tr("common.failed");
                 }
             });
         }

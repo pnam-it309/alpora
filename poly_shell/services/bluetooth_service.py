@@ -35,22 +35,28 @@ class BluetoothService:
         }
 
     @classmethod
+    def _parse_device_lines(cls, stdout: str) -> list[tuple[str, str]]:
+        parsed: list[tuple[str, str]] = []
+        for line in stdout.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) == 3 and parts[0] == "Device" and cls._is_valid_mac(parts[1]):
+                parsed.append((parts[1], parts[2]))
+        return parsed
+
+    @classmethod
     def list_devices(cls) -> list[dict[str, Any]]:
-        """List known paired and cached Bluetooth devices."""
+        """List discovered and paired Bluetooth devices with accurate paired status."""
         if not SafeRunner.is_available("bluetoothctl"):
             return []
         proc = SafeRunner.run(["bluetoothctl", "--timeout", "3", "devices"], timeout=3.0)
-        devices: list[dict[str, Any]] = []
-        for line in proc.stdout.splitlines():
-            parts = line.strip().split(None, 2)
-            if len(parts) == 3 and parts[0] == "Device" and all(c in "0123456789abcdefABCDEF:" for c in parts[1]):
-                mac, name = parts[1], parts[2]
-                devices.append({
-                    "mac": mac,
-                    "name": name,
-                    "paired": True,
-                })
-        return devices
+        paired_proc = SafeRunner.run(["bluetoothctl", "--timeout", "3", "devices", "Paired"], timeout=3.0)
+        if paired_proc.returncode != 0:
+            paired_proc = SafeRunner.run(["bluetoothctl", "--timeout", "3", "paired-devices"], timeout=3.0)
+        paired_macs = {mac for mac, _ in cls._parse_device_lines(paired_proc.stdout)} if paired_proc.returncode == 0 else set()
+        return [
+            {"mac": mac, "name": name, "paired": mac in paired_macs}
+            for mac, name in cls._parse_device_lines(proc.stdout)
+        ]
 
     @classmethod
     def scan(cls, enable: bool = True) -> bool:

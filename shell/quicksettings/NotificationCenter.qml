@@ -34,18 +34,24 @@ ColumnLayout {
     function refresh(): void {
         if (IpcClient.socketConnected) {
             IpcClient.request("notifications.list", { query: root.searchQuery }, (res, err) => {
-                if (!err && res && res.notifications) {
+                if (!err && res && res.notifications && res.notifications.length > 0) {
                     root.historyItems = res.notifications;
                     if (res.summary) {
                         root.summary = res.summary;
                         root.appList = res.summary.apps || [];
                     }
+                } else if (!root.searchQuery && BarState.visibleHistory && BarState.visibleHistory.length > 0) {
+                    root.historyItems = BarState.visibleHistory;
+                    root.groupFallbackItems(BarState.visibleHistory);
+                    return;
                 }
             });
             IpcClient.request("notifications.grouped", {}, (res, err) => {
-                if (!err && res && res.groups) {
+                if (!err && res && res.groups && Object.keys(res.groups).length > 0) {
                     root.groupedItems = res.groups;
                     root.updateDisplayGroups();
+                } else if (BarState.visibleHistory && BarState.visibleHistory.length > 0) {
+                    root.groupFallbackItems(BarState.visibleHistory);
                 }
             });
         } else {

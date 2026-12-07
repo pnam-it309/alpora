@@ -18,7 +18,7 @@ ColumnLayout {
     readonly property real screenWidth: monitor ? monitor.width : 1920
     readonly property real screenHeight: monitor ? monitor.height : 1080
     readonly property real safeTop: (Session.settings.bar ? Session.settings.bar.top + Session.settings.bar.height : 52) + 20
-    readonly property var chosen: config[selected]
+    readonly property var chosen: config[selected] || ({enabled: false, x: 50, y: 50})
     readonly property var selectedBox: Geometry.bounds(selected, chosen, screenWidth, screenHeight, safeTop)
     spacing: 12
     Component.onCompleted: WidgetState.begin()
@@ -27,6 +27,8 @@ ColumnLayout {
             : kind === "weather" ? I18n.tr("center.weather")
             : kind === "music" ? I18n.tr("music.title")
             : kind === "developer" ? I18n.tr("widgets.developer")
+            : kind === "day" ? I18n.tr("day.today")
+            : kind === "notifications" ? I18n.tr("center.notifications")
             : I18n.tr("widgets.running_apps");
     }
     ScrollView {
@@ -103,7 +105,7 @@ ColumnLayout {
                     SettingsImage { anchors.fill: parent; radius: 10; source: root.wallpaper; sourceSize: Qt.size(900, 600) }
                     Rectangle { x: 5; y: 4; width: parent.width - 10; height: Math.max(5, 40 * preview.ratio); radius: 3; color: Session.surface; opacity: 0.9 }
                     Repeater {
-                        model: ["clock", "weather", "music", "developer", "apps"]
+                        model: ["clock", "weather", "music", "developer", "apps", "day", "notifications"]
                         Rectangle {
                             id: miniature
                             required property string modelData
@@ -111,7 +113,7 @@ ColumnLayout {
                             x: box.x * preview.ratio; y: box.y * preview.ratio
                             width: box.width * preview.ratio; height: box.height * preview.ratio
                             radius: 5; color: Session.surface
-                            opacity: root.config[modelData].enabled ? 0.96 : 0.38
+                            opacity: root.config[modelData] && root.config[modelData].enabled ? 0.96 : 0.38
                             border.width: root.selected === modelData ? 2 : 1
                             border.color: root.selected === modelData ? Session.accent : Session.muted
                             Image { anchors.fill: parent; anchors.margins: 5; source: Session.appearance.ridge ? "file://" + Session.appearance.ridge : ""; fillMode: Image.PreserveAspectFit; verticalAlignment: Image.AlignBottom; opacity: 0.5; visible: miniature.modelData !== "music" }
@@ -134,13 +136,13 @@ ColumnLayout {
                     }
                 }
             }
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true; spacing: 8
                 Repeater {
-                    model: ["clock", "weather", "music", "developer", "apps"]
-                    AppearanceButton { required property string modelData; Layout.fillWidth: true; text: root.title(modelData); symbol: modelData === "clock" ? "calendar" : modelData === "weather" ? "sun" : modelData === "music" ? "music" : modelData === "developer" ? "settings" : "overview"; selected: root.selected === modelData; onClicked: root.selected = modelData }
+                    model: ["clock", "weather", "music", "developer", "apps", "day", "notifications"]
+                    AppearanceButton { required property string modelData; text: root.title(modelData); symbol: modelData === "clock" ? "calendar" : modelData === "weather" ? "sun" : modelData === "music" ? "music" : modelData === "developer" ? "settings" : modelData === "day" ? "calendar" : modelData === "notifications" ? "bell" : "overview"; selected: root.selected === modelData; onClicked: root.selected = modelData }
                 }
-                SettingsToggle { checked: root.chosen.enabled; enabled: !WidgetState.busy; Accessible.name: I18n.tr("widgets.show_prefix") + root.title(root.selected); onToggled: WidgetState.edit(root.selected, "enabled", checked) }
+                SettingsToggle { checked: !!root.chosen.enabled; enabled: !WidgetState.busy; Accessible.name: I18n.tr("widgets.show_prefix") + root.title(root.selected); onToggled: WidgetState.edit(root.selected, "enabled", checked) }
             }
             RowLayout {
                 Layout.fillWidth: true; spacing: 20
@@ -198,6 +200,7 @@ ColumnLayout {
                 AppearanceButton { required property var modelData; Layout.fillWidth: true; text: modelData.name + " · " + modelData.description; symbol: "home"; enabled: !WidgetState.busy; onClicked: { WidgetState.setLocation(modelData); root.cities = []; city.text = ""; } }
             }
             Text { Layout.fillWidth: true; text: I18n.tr("widgets.sources_hint"); color: Session.muted; font.family: Session.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap }
+            SettingsWidgetSdkCard { Layout.fillWidth: true }
         }
     }
     RowLayout {

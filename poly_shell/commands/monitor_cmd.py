@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from ..adapters.hyprland import HyprlandAdapter
+from ..adapters import get_compositor_adapter
 from ..core.state import ConfigError, Paths
 from ..services.monitor_service import MonitorService
 
@@ -15,7 +15,7 @@ def handle_monitor(paths: Paths, args: argparse.Namespace) -> int:
     action = getattr(args, "action", "list")
 
     if action == "list":
-        monitors = HyprlandAdapter.get_monitors()
+        monitors = get_compositor_adapter().get_monitors()
         print(json.dumps(monitors, indent=2, ensure_ascii=False))
         return 0
 

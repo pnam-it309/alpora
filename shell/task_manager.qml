@@ -45,10 +45,39 @@ ShellRoot {
         function selectTab(tab: string): void { root.activeTab = tab; root.fetchCurrentTab(); }
     }
 
+    function applyTabData(tabName: string, parsed: var): void {
+        if (tabName === "processes") root.processesData = parsed;
+        else if (tabName === "performance") {
+            root.performanceData = parsed;
+            const cpuVal = (parsed.cpu && parsed.cpu.percent) ? parsed.cpu.percent : 0;
+            const memVal = (parsed.memory && parsed.memory.percent) ? parsed.memory.percent : 0;
+            const nextCpu = root.cpuHistory.slice(-29);
+            nextCpu.push(cpuVal);
+            root.cpuHistory = nextCpu;
+            const nextMem = root.memHistory.slice(-29);
+            nextMem.push(memVal);
+            root.memHistory = nextMem;
+        }
+        else if (tabName === "startup") root.startupData = parsed;
+        else if (tabName === "users") root.usersData = parsed;
+        else if (tabName === "details") root.detailsData = parsed;
+        else if (tabName === "services") root.servicesData = parsed;
+    }
+
     function fetchCurrentTab(): void {
         if (root.refreshing) return;
         root.refreshing = true;
-        dataFetcher.command = [Session.controller, "tasks", "--tab", root.activeTab];
+        const tabSnapshot = root.activeTab;
+        if (IpcClient.socketConnected) {
+            IpcClient.request("tasks.tab", { tab: tabSnapshot }, (res, err) => {
+                root.refreshing = false;
+                if (!err && res !== null && res !== undefined) {
+                    root.applyTabData(tabSnapshot, res);
+                }
+            });
+            return;
+        }
+        dataFetcher.command = [Session.controller, "tasks", "--tab", tabSnapshot];
         dataFetcher.running = true;
     }
 
@@ -58,22 +87,7 @@ ShellRoot {
             onStreamFinished: {
                 try {
                     const parsed = JSON.parse(text);
-                    if (root.activeTab === "processes") root.processesData = parsed;
-                    else if (root.activeTab === "performance") {
-                        root.performanceData = parsed;
-                        const cpuVal = (parsed.cpu && parsed.cpu.percent) ? parsed.cpu.percent : 0;
-                        const memVal = (parsed.memory && parsed.memory.percent) ? parsed.memory.percent : 0;
-                        const nextCpu = root.cpuHistory.slice(-29);
-                        nextCpu.push(cpuVal);
-                        root.cpuHistory = nextCpu;
-                        const nextMem = root.memHistory.slice(-29);
-                        nextMem.push(memVal);
-                        root.memHistory = nextMem;
-                    }
-                    else if (root.activeTab === "startup") root.startupData = parsed;
-                    else if (root.activeTab === "users") root.usersData = parsed;
-                    else if (root.activeTab === "details") root.detailsData = parsed;
-                    else if (root.activeTab === "services") root.servicesData = parsed;
+                    root.applyTabData(root.activeTab, parsed);
                 } catch (_) {}
                 root.refreshing = false;
             }
@@ -92,16 +106,37 @@ ShellRoot {
 
     function endSelectedProcess(): void {
         if (root.selectedPid <= 1) return;
+        if (IpcClient.socketConnected) {
+            IpcClient.request("tasks.kill", { pid: root.selectedPid }, (_res, err) => {
+                root.fetchCurrentTab();
+                root.statusMessage = err ? I18n.tr("tasks.action_failed") : I18n.tr("common.done");
+            });
+            return;
+        }
         actionRunner.command = [Session.controller, "tasks", "--kill", String(root.selectedPid)];
         actionRunner.running = true;
     }
 
     function toggleStartup(itemFile: string, enabled: bool): void {
+        if (IpcClient.socketConnected) {
+            IpcClient.request("tasks.startup_toggle", { file: itemFile, enabled: enabled }, (_res, err) => {
+                root.fetchCurrentTab();
+                root.statusMessage = err ? I18n.tr("tasks.action_failed") : I18n.tr("common.done");
+            });
+            return;
+        }
         actionRunner.command = [Session.controller, "tasks", "--startup-toggle", itemFile, enabled ? "on" : "off"];
         actionRunner.running = true;
     }
 
     function serviceAction(unit: string, act: string): void {
+        if (IpcClient.socketConnected) {
+            IpcClient.request("tasks.service", { unit: unit, action: act }, (_res, err) => {
+                root.fetchCurrentTab();
+                root.statusMessage = err ? I18n.tr("tasks.action_failed") : I18n.tr("common.done");
+            });
+            return;
+        }
         actionRunner.command = [Session.controller, "tasks", "--service", unit, act];
         actionRunner.running = true;
     }

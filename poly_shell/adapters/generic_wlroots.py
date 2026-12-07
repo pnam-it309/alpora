@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Sequence
+import subprocess
+from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
 from .base import SafeRunner
@@ -291,3 +292,122 @@ class GenericWlrootsAdapter(BaseCompositorAdapter):
                 if proc.returncode == 0:
                     return True
         return False
+
+    @classmethod
+    def apply_monitor_layout(cls, monitors: list[dict[str, Any]]) -> list[str]:
+        """Apply validated monitor specs using active wlroots backend (Sway, Niri, wlr-randr)."""
+        executed: list[str] = []
+        for backend in cls._backend_order():
+            if not SafeRunner.is_available(backend):
+                continue
+            for m in monitors:
+                name = str(m["name"])
+                mode = f"{m['width']}x{m['height']}@{m['refresh_rate']}Hz"
+                if backend == "swaymsg":
+                    args = (
+                        ["output", name, "disable"]
+                        if m.get("disabled")
+                        else ["output", name, "enable", "mode", mode, "pos", str(m["x"]), str(m["y"]), "scale", str(m["scale"])]
+                    )
+                    cls.swaymsg(args, timeout=3.0)
+                    executed.append("swaymsg " + " ".join(args))
+                elif backend == "niri":
+                    if m.get("disabled"):
+                        cls._niri_msg(["output", name, "off"], timeout=3.0)
+                        executed.append(f"niri msg output {name} off")
+                    else:
+                        for sub in (
+                            ["output", name, "on"],
+                            ["output", name, "mode", mode],
+                            ["output", name, "position", "set", str(m["x"]), str(m["y"])],
+                            ["output", name, "scale", str(m["scale"])],
+                        ):
+                            cls._niri_msg(sub, timeout=3.0)
+                            executed.append("niri msg " + " ".join(sub))
+                elif backend == "wlr-randr":
+                    args = (
+                        ["wlr-randr", "--output", name, "--off"]
+                        if m.get("disabled")
+                        else ["wlr-randr", "--output", name, "--on", "--mode", f"{m['width']}x{m['height']}@{m['refresh_rate']}", "--pos", f"{m['x']},{m['y']}", "--scale", str(m["scale"])]
+                    )
+                    SafeRunner.run(args, timeout=3.0)
+                    executed.append(" ".join(args))
+            return executed
+        return executed
+
+    @classmethod
+    def stream_events(
+        cls,
+        stop_check: Callable[[], bool] | None = None,
+    ) -> Generator[tuple[str, str], None, None]:
+        """Yield compositor events from Sway IPC subscribe or Niri JSON event-stream."""
+        for backend in cls._backend_order():
+            if backend == "swaymsg" and SafeRunner.is_available("swaymsg") and (
+                os.environ.get("SWAYSOCK") or "sway" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+            ):
+                proc = subprocess.Popen(
+                    ["swaymsg", "-t", "subscribe", "-m", '["window","workspace","output"]'],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                )
+                try:
+                    for line in (proc.stdout or ()):
+                        if stop_check and stop_check():
+                            break
+                        raw = line.strip()
+                        if not raw:
+                            continue
+                        try:
+                            payload = json.loads(raw)
+                        except ValueError:
+                            continue
+                        change = str(payload.get("change", ""))
+                        if "container" in payload:
+                            c = payload.get("container") or {}
+                            app = str(c.get("app_id") or (c.get("window_properties") or {}).get("class") or c.get("name") or "")
+                            if change == "focus":
+                                yield ("window_focus", app)
+                            else:
+                                yield (f"window_{change}", app)
+                        elif "current" in payload and payload.get("current"):
+                            yield (f"workspace_{change}", str(payload["current"].get("name", "")))
+                        else:
+                            yield (f"sway_{change}", raw)
+                finally:
+                    proc.terminate()
+                    proc.wait(timeout=2)
+                return
+            if backend == "niri" and SafeRunner.is_available("niri") and (
+                os.environ.get("NIRI_SOCKET") or "niri" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+            ):
+                proc = subprocess.Popen(
+                    ["niri", "msg", "-j", "event-stream"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                )
+                try:
+                    for line in (proc.stdout or ()):
+                        if stop_check and stop_check():
+                            break
+                        raw = line.strip()
+                        if not raw:
+                            continue
+                        try:
+                            payload = json.loads(raw)
+                        except ValueError:
+                            continue
+                        if isinstance(payload, dict) and payload:
+                            ev_name, ev_data = next(iter(payload.items()))
+                            if ev_name == "WindowFocusChanged":
+                                yield ("niri_window_focus", str((ev_data or {}).get("id", "")))
+                            elif ev_name in ("WindowOpenedOrChanged", "WindowClosed"):
+                                win = (ev_data or {}).get("window") or {}
+                                yield (ev_name, str(win.get("app_id") or win.get("title") or ""))
+                            else:
+                                yield (ev_name, raw)
+                finally:
+                    proc.terminate()
+                    proc.wait(timeout=2)
+                return

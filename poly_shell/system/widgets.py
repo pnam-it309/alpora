@@ -17,6 +17,8 @@ DEFAULTS = {
     "music": {"enabled": True, "x": 100, "y": 238},
     "developer": {"enabled": True, "x": 0, "y": 220},
     "apps": {"enabled": True, "x": 50, "y": 430},
+    "day": {"enabled": False, "x": 0, "y": 440},
+    "notifications": {"enabled": False, "x": 100, "y": 440},
     "location": {"name": "Almaty", "latitude": 43.25, "longitude": 76.95},
 }
 
@@ -26,17 +28,16 @@ def validate(value):
     if isinstance(value, dict):
         if 'animations' not in value:
             value = value | {'animations': True}
-        if 'developer' not in value:
-            value = value | {'developer': deepcopy(DEFAULTS['developer'])}
-        if 'apps' not in value:
-            value = value | {'apps': deepcopy(DEFAULTS['apps'])}
+        for widget_key in ('developer', 'apps', 'day', 'notifications'):
+            if widget_key not in value:
+                value = value | {widget_key: deepcopy(DEFAULTS[widget_key])}
     if not isinstance(value, dict) or set(value) != set(DEFAULTS):
         raise ConfigError("Invalid widget settings")
     if type(value['animations']) is not bool:
         raise ConfigError("Invalid animation settings")
     if not isinstance(value['screen'], str) or len(value['screen']) > 128 or '\0' in value['screen']:
         raise ConfigError("Invalid monitor")
-    for key in ('clock', 'weather', 'music', 'developer', 'apps'):
+    for key in ('clock', 'weather', 'music', 'developer', 'apps', 'day', 'notifications'):
         item = value[key]
         if not isinstance(item, dict) or set(item) != {'enabled', 'x', 'y'} or type(item['enabled']) is not bool:
             raise ConfigError("Invalid widget parameters: " + key)

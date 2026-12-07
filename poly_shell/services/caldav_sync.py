@@ -85,6 +85,81 @@ def _lookup_secret_tool(username: str) -> str:
         return ""
 
 
+def _store_secret_tool(username: str, password: str) -> bool:
+    if not username or not password:
+        return False
+    try:
+        proc = subprocess.run(
+            ["secret-tool", "store", "--label=ALPORA CalDAV", "service", "alpora-caldav", "user", username],
+            input=password,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def get_caldav_status(paths: Any) -> dict[str, Any]:
+    """Return non-secret CalDAV configuration summary for settings UI."""
+    cfg_path = paths.config / "caldav.json"
+    if not cfg_path.exists():
+        return {"configured": False, "url": "", "username": ""}
+    try:
+        raw = read_object(cfg_path)
+    except Exception:
+        return {"configured": False, "url": "", "username": ""}
+    url = str(raw.get("url") or "").strip()
+    username = str(raw.get("username") or "").strip()
+    return {
+        "configured": bool(url),
+        "url": url,
+        "username": username,
+    }
+
+
+def save_caldav_config(
+    paths: Any,
+    url: str,
+    username: str = "",
+    password: str = "",
+    *,
+    allow_insecure_http: bool = False,
+) -> dict[str, Any]:
+    """Validate and persist CalDAV configuration in config/caldav.json and keyring."""
+    clean_url = _validate_caldav_url(url, allow_insecure_http=allow_insecure_http)
+    if not isinstance(username, str) or any(ord(c) < 32 or ord(c) == 127 for c in username):
+        raise ConfigError("Invalid control character in CalDAV username")
+    clean_user = username.strip()
+    if not isinstance(password, str) or "\x00" in password or "\r" in password or "\n" in password:
+        raise ConfigError("Invalid character in CalDAV password")
+
+    paths.config.mkdir(parents=True, exist_ok=True)
+    cfg_path = paths.config / "caldav.json"
+    payload: dict[str, Any] = {
+        "url": clean_url,
+        "username": clean_user,
+    }
+    if allow_insecure_http:
+        payload["allow_insecure_http"] = True
+    atomic_json(cfg_path, payload)
+
+    keyring_saved = False
+    clean_pw = password.strip()
+    if clean_pw and clean_user:
+        keyring_saved = _store_secret_tool(clean_user, clean_pw)
+
+    return {
+        "success": True,
+        "configured": True,
+        "url": clean_url,
+        "username": clean_user,
+        "keyring_saved": keyring_saved,
+    }
+
+
 def _safe_str_field(raw: dict[str, Any], key: str) -> str:
     val = raw.get(key)
     if val is None:
